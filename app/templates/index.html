@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolTracker – Werkzeugverleih</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 4rem;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 1rem 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 1.25rem; }
+    h2 { font-size: 1.05rem; margin: 1.5rem 0 0.75rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+    .flash {
+      background: rgba(34,197,94,0.18);
+      border: 1px solid var(--green);
+      color: #86efac;
+      padding: 0.65rem 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+    .btn {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      padding: 0.55rem 0.9rem;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .btn-success { background: var(--green); color: #052e16; }
+    .btn-danger { background: transparent; color: var(--red); border: 1px solid #7f1d1d; padding: 0.35rem 0.6rem; font-size: 0.8rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .card-top { display: flex; gap: 0.85rem; align-items: flex-start; }
+    .thumb {
+      width: 64px;
+      height: 64px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--card-2);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .state-active { background: rgba(34,197,94,0.18); color: #86efac; }
+    .state-due_soon { background: rgba(234,179,8,0.2); color: #fde047; }
+    .state-overdue { background: rgba(239,68,68,0.22); color: #fca5a5; }
+    .state-planned { background: rgba(168,85,247,0.2); color: #d8b4fe; }
+    .state-free { background: rgba(56,189,248,0.15); color: #7dd3fc; }
+    .meta { font-size: 0.85rem; color: var(--muted); }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 1rem;
+      background: var(--card);
+      padding: 0.85rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    input, select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.55rem 0.75rem;
+      font-size: 0.9rem;
+      width: 100%;
+    }
+    .filters input, .filters select { width: auto; flex: 1 1 150px; }
+    dialog {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem;
+      width: min(94vw, 500px);
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.7); }
+    .form-group { margin-bottom: 0.85rem; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.3rem; }
+    .chips { display: flex; gap: 0.4rem; margin-top: 0.4rem; flex-wrap: wrap; }
+    .chip {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .chip:hover { border-color: var(--accent); }
+    .row-actions { display: flex; justify-content: space-between; align-items: center; margin-top: auto; padding-top: 0.5rem; border-top: 1px solid var(--border); }
+    .test-result { font-size: 0.82rem; margin-top: 0.4rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔧 ToolTracker</h1>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+    <button class="btn" onclick="document.getElementById('addToolModal').showModal()">+ Werkzeug</button>
+    <button class="btn btn-secondary" onclick="document.getElementById('contactsModal').showModal()">👤 Kontakte ({{ contacts|length }})</button>
+    <button class="btn btn-secondary" onclick="document.getElementById('settingsModal').showModal()">⚙️ Einstellungen</button>
+  </div>
+</header>
+
+<div class="container">
+
+  {% if flash_msg %}
+    <div class="flash">✅ {{ flash_msg }}</div>
+  {% endif %}
+
+  {% if current_loans %}
+  <h2>📤 Aktuell verliehen ({{ current_loans|length }})</h2>
+  <div class="grid">
+    {% for loan in current_loans %}
+    <div class="card">
+      <div class="card-top">
+        {% if loan.tool_photo %}
+          <img class="thumb" src="/uploads/{{ loan.tool_photo }}" alt="" />
+        {% else %}
+          <div class="thumb">🛠️</div>
+        {% endif %}
+        <div>
+          <strong>{{ loan.tool_name }}</strong>
+          <div class="meta">Bei: <strong style="color:var(--text)">{{ loan.contact_name }}</strong> {% if loan.contact_info %}({{ loan.contact_info }}){% endif %}</div>
+          <div class="meta">Ab: {{ loan.start_date }} · Frist: {{ loan.reminder_days }} Tage</div>
+        </div>
+      </div>
+      <div><span class="badge state-{{ loan.state }}">{{ loan.status_label }}</span></div>
+      {% if loan.notes %}<div class="meta">📝 {{ loan.notes }}</div>{% endif %}
+      <div class="row-actions">
+        <span class="meta">📍 {{ loan.tool_location or "Kein Lagerort" }}</span>
+        <form method="post" action="/loans/{{ loan.id }}/return" style="margin:0;">
+          <button class="btn btn-success" type="submit">✅ Zurück</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if planned_loans %}
+  <h2>📅 Geplante Verleihe ({{ planned_loans|length }})</h2>
+  <div class="grid">
+    {% for loan in planned_loans %}
+    <div class="card">
+      <div>
+        <strong>{{ loan.tool_name }}</strong> → <strong>{{ loan.contact_name }}</strong>
+        <div class="meta">Start: {{ loan.start_date }} · Dauer: {{ loan.reminder_days }} Tage</div>
+      </div>
+      <div><span class="badge state-planned">{{ loan.status_label }}</span></div>
+      <div class="row-actions">
+        <span class="meta">{{ loan.notes }}</span>
+        <form method="post" action="/loans/{{ loan.id }}/return" style="margin:0;">
+          <button class="btn btn-danger" type="submit">Stornieren</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h2>🧰 Werkzeugbestand ({{ tools|length }})</h2>
+  <form class="filters" method="get" action="/">
+    <input type="text" name="q" placeholder="Werkzeug suchen..." value="{{ filters.q }}" />
+    <select name="category" onchange="this.form.submit()">
+      <option value="">Alle Kategorien</option>
+      {% for cat in categories %}
+        <option value="{{ cat }}" {% if filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+      {% endfor %}
+    </select>
+    <select name="location" onchange="this.form.submit()">
+      <option value="">Alle Lagerorte</option>
+      {% for loc in locations %}
+        <option value="{{ loc }}" {% if filters.location == loc %}selected{% endif %}>{{ loc }}</option>
+      {% endfor %}
+    </select>
+    <select name="status" onchange="this.form.submit()">
+      <option value="">Alle Status</option>
+      <option value="available" {% if filters.status == 'available' %}selected{% endif %}>Verfügbar</option>
+      <option value="loaned" {% if filters.status == 'loaned' %}selected{% endif %}>Verliehen / Geplant</option>
+    </select>
+    <button class="btn btn-secondary" type="submit">Filtern</button>
+  </form>
+
+  <div class="grid">
+    {% for tool in tools %}
+    <div class="card">
+      <div class="card-top">
+        {% if tool.photo_filename %}
+          <img class="thumb" src="/uploads/{{ tool.photo_filename }}" alt="" />
+        {% else %}
+          <div class="thumb">🔧</div>
+        {% endif %}
+        <div style="flex:1;">
+          <strong>{{ tool.name }}</strong>
+          <div class="meta">
+            {% if tool.category %}🏷️ {{ tool.category }}{% endif %}
+            {% if tool.location %} · 📍 {{ tool.location }}{% endif %}
+          </div>
+          <div style="margin-top:0.35rem;">
+            {% if tool.is_available %}
+              <span class="badge state-free">Verfügbar</span>
+            {% else %}
+              <span class="badge state-{{ tool.active_loan.state }}">Bei {{ tool.active_loan.contact_name }}</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% if tool.notes %}<div class="meta">{{ tool.notes }}</div>{% endif %}
+      <div class="row-actions">
+        <form method="post" action="/tools/{{ tool.id }}/delete" onsubmit="return confirm('Werkzeug wirklich löschen?');" style="margin:0;">
+          <button class="btn-danger" type="submit">Löschen</button>
+        </form>
+        {% if tool.is_available %}
+          <button class="btn" onclick="openLoanModal('{{ tool.id }}', '{{ tool.name|e }}')">Verleihen</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Modal: Einstellungen -->
+<dialog id="settingsModal">
+  <form method="post" action="/settings">
+    <h3 style="margin-top:0;">⚙️ Konfiguration & Benachrichtigungen</h3>
+
+    <div class="form-group">
+      <label>Telegram Bot Token (@BotFather)</label>
+      <input type="text" name="telegram_bot_token" value="{{ settings.telegram_bot_token }}" placeholder="123456789:ABCdefGHIjklMNO..." />
+    </div>
+
+    <div class="form-group">
+      <label>Telegram Chat-ID</label>
+      <input type="text" name="telegram_chat_id" value="{{ settings.telegram_chat_id }}" placeholder="z. B. 987654321" />
+    </div>
+
+    <div class="form-group">
+      <label>Webhook URL (optional, z. B. Home Assistant)</label>
+      <input type="url" name="webhook_url" value="{{ settings.webhook_url }}" placeholder="http://homeassistant.local:8123/api/webhook/..." />
+    </div>
+
+    <div class="form-group">
+      <label>Uhrzeit für tägliche Erinnerungsprüfung</label>
+      <div style="display:flex; gap:0.5rem; align-items:center;">
+        <input type="number" name="reminder_hour" min="0" max="23" value="{{ settings.reminder_hour }}" style="width:90px;" required />
+        <span>:</span>
+        <input type="number" name="reminder_minute" min="0" max="59" value="{{ settings.reminder_minute }}" style="width:90px;" required />
+        <span class="meta">Uhr</span>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+      <button type="button" class="btn btn-secondary" onclick="testEndpoint('/settings/test-telegram')">📨 Telegram testen</button>
+      <button type="button" class="btn btn-secondary" onclick="testEndpoint('/settings/test-webhook')">🔗 Webhook testen</button>
+      <button type="button" class="btn btn-secondary" onclick="testEndpoint('/reminders/test')">⏰ Fällige jetzt prüfen</button>
+    </div>
+    <div id="testResult" class="test-result">Hinweis: Vor dem Testen zuerst „Speichern“ klicken, falls Werte geändert wurden.</div>
+
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1rem;">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('settingsModal').close()">Schließen</button>
+      <button type="submit" class="btn">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Werkzeug verleihen -->
+<dialog id="loanModal">
+  <form method="post" action="/loans">
+    <h3 style="margin-top:0;">📤 Werkzeug verleihen</h3>
+    <p id="loanToolTitle" style="color:var(--accent); font-weight:600;"></p>
+    <input type="hidden" name="tool_id" id="loanToolId" />
+
+    <div class="form-group">
+      <label>Kontaktname (auswählen oder neu tippen)</label>
+      <input type="text" name="contact_name" list="contactList" required placeholder="z. B. Max Mustermann" autocomplete="off" />
+      <datalist id="contactList">
+        {% for c in contacts %}
+          <option value="{{ c.name }}">{{ c.info }}</option>
+        {% endfor %}
+      </datalist>
+    </div>
+
+    <div class="form-group">
+      <label>Kontakt-Info (optional, z. B. Handynummer)</label>
+      <input type="text" name="contact_info" placeholder="0171 ..." />
+    </div>
+
+    <div class="form-group">
+      <label>Startdatum (heute = sofort, Zukunft = geplant)</label>
+      <input type="date" name="start_date" value="{{ today }}" required />
+    </div>
+
+    <div class="form-group">
+      <label>Erinnerung nach X Tagen</label>
+      <input type="number" name="reminder_days" id="reminderDaysInput" value="30" min="1" required />
+      <div class="chips">
+        <span class="chip" onclick="setDays(7)">7 Tage</span>
+        <span class="chip" onclick="setDays(14)">14 Tage</span>
+        <span class="chip" onclick="setDays(30)">30 Tage</span>
+        <span class="chip" onclick="setDays(60)">60 Tage</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Notiz zum Verleih (optional)</label>
+      <input type="text" name="notes" placeholder="z. B. inkl. 2 Akkus & Ladegerät" />
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('loanModal').close()">Abbrechen</button>
+      <button type="submit" class="btn">Verleih speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Neues Werkzeug -->
+<dialog id="addToolModal">
+  <form method="post" action="/tools" enctype="multipart/form-data">
+    <h3 style="margin-top:0;">➕ Neues Werkzeug anlegen</h3>
+    <div class="form-group">
+      <label>Werkzeugname *</label>
+      <input type="text" name="name" required placeholder="z. B. Bosch Bohrhammer GBH 2-28" />
+    </div>
+    <div class="form-group">
+      <label>Kategorie</label>
+      <input type="text" name="category" placeholder="z. B. Elektrowerkzeug, Garten, KFZ" />
+    </div>
+    <div class="form-group">
+      <label>Lagerort</label>
+      <input type="text" name="location" placeholder="z. B. Werkstatt Regal B, Schuppen" />
+    </div>
+    <div class="form-group">
+      <label>Foto (optional)</label>
+      <input type="file" name="photo" accept="image/*" />
+    </div>
+    <div class="form-group">
+      <label>Notiz (optional)</label>
+      <textarea name="notes" rows="2" placeholder="Zubehör, Zustand, Seriennummer..."></textarea>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
+      <button type="button" class="btn btn-secondary" onclick="document.getElementById('addToolModal').close()">Abbrechen</button>
+      <button type="submit" class="btn">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Modal: Kontakte -->
+<dialog id="contactsModal">
+  <h3 style="margin-top:0;">👤 Kontakte</h3>
+  <form method="post" action="/contacts" style="display:flex; gap:0.5rem; margin-bottom:1rem;">
+    <input type="text" name="name" placeholder="Name" required />
+    <input type="text" name="info" placeholder="Telefon / Notiz" />
+    <button class="btn" type="submit">+</button>
+  </form>
+  <div style="max-height:240px; overflow-y:auto;">
+    {% for c in contacts %}
+      <div style="padding:0.45rem 0; border-bottom:1px solid var(--border); display:flex; justify-content:space-between;">
+        <strong>{{ c.name }}</strong>
+        <span class="meta">{{ c.info }}</span>
+      </div>
+    {% else %}
+      <p class="meta">Noch keine Kontakte angelegt – werden beim Verleihen auch automatisch gespeichert.</p>
+    {% endfor %}
+  </div>
+  <div style="display:flex; justify-content:flex-end; margin-top:1rem;">
+    <button type="button" class="btn btn-secondary" onclick="document.getElementById('contactsModal').close()">Schließen</button>
+  </div>
+</dialog>
+
+<script>
+  function openLoanModal(toolId, toolName) {
+    document.getElementById('loanToolId').value = toolId;
+    document.getElementById('loanToolTitle').textContent = toolName;
+    document.getElementById('loanModal').showModal();
+  }
+  function setDays(days) {
+    document.getElementById('reminderDaysInput').value = days;
+  }
+  async function testEndpoint(url) {
+    const out = document.getElementById('testResult');
+    out.textContent = 'Sende Test...';
+    try {
+      const resp = await fetch(url, { method: 'POST' });
+      const data = await resp.json();
+      if (data.message !== undefined) {
+        out.textContent = (data.ok ? '✅ ' : '❌ ') + data.message;
+      } else if (data.sent_reminders !== undefined) {
+        out.textContent = `ℹ️ ${data.sent_reminders} fällige Erinnerung(en) versendet.`;
+      }
+    } catch (e) {
+      out.textContent = '❌ Fehler beim Testaufruf.';
+    }
+  }
+</script>
+</body>
+</html>
