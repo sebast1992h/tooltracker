@@ -6,7 +6,7 @@ docker compose exec tooltracker python -m app.manage zugang "Sebastian"
 import sys
 
 from . import auth, config
-from .db import get_db, init_db
+from .db import get_db, get_settings, init_db
 
 
 def main(args: list[str]) -> int:
@@ -24,7 +24,7 @@ def main(args: list[str]) -> int:
             return 1
         token = auth.create_invite(user["id"], days=1 / 24)
         print("Diesen Link innerhalb einer Stunde öffnen und ein neues Passwort setzen:")
-        print(f"{config.PUBLIC_URL or 'http://<ADRESSE>'}/invite/{token}")
+        print(f"{get_settings().get('public_url') or config.PUBLIC_URL or 'http://<ADRESSE>'}/invite/{token}")
         return 0
     print(__doc__)
     return 2
