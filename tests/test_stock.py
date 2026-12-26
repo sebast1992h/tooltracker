@@ -2,6 +2,7 @@ import pytest
 
 from app import csvio, db, locations, search
 from app.errors import RuleError
+from tests.conftest import sign_in
 from tests.test_migration import make_old_database
 
 
@@ -127,6 +128,7 @@ def test_locations_from_old_database(telegram):
     from app.main import app
     make_old_database()
     with TestClient(app) as client, db.get_db() as conn:
+        sign_in(client)
         assert sorted(locations.paths(conn).values()) == ["Schuppen", "Werkstatt Regal B"]
         assert [t["path"] for t in search.tools(conn, "harke")] == ["Schuppen"]
         assert {r[0] for r in conn.execute("SELECT category FROM tools")} == {"Elektro", "Garten", ""}

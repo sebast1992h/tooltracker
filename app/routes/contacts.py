@@ -21,9 +21,9 @@ def contact_list(request: Request):
 
 
 @router.post("/contacts")
-def create_contact(name: str = Form(""), info: str = Form("")):
+def create_contact(name: str = Form(""), info: str = Form(""), phone: str = Form("")):
     with get_db(write=True) as conn:
-        contact_id = loans.contact_id_for(conn, name, info)
+        contact_id = loans.contact_id_for(conn, name, f"{phone} {info}")
     return go(f"/contacts/{contact_id}", "Kontakt gespeichert.")
 
 
@@ -46,7 +46,7 @@ def contact_detail(request: Request, contact_id: int):
 
 
 @router.post("/contacts/{contact_id:int}")
-def save_contact(contact_id: int, name: str = Form(""), info: str = Form("")):
+def save_contact(contact_id: int, name: str = Form(""), info: str = Form(""), phone: str = Form("")):
     name = " ".join(name.split())
     if not name:
         raise RuleError("Der Kontakt braucht einen Namen.")
@@ -55,7 +55,8 @@ def save_contact(contact_id: int, name: str = Form(""), info: str = Form("")):
         for row in conn.execute("SELECT id, name FROM contacts WHERE id != ?", (contact_id,)):
             if row["name"].casefold() == name.casefold():
                 raise RuleError(f"Einen Kontakt namens „{row['name']}“ gibt es schon.")
-        conn.execute("UPDATE contacts SET name = ?, info = ? WHERE id = ?", (name, info.strip(), contact_id))
+        conn.execute("UPDATE contacts SET name = ?, info = ?, phone = ? WHERE id = ?",
+                     (name, info.strip(), phone.strip(), contact_id))
     return go(f"/contacts/{contact_id}", "Kontakt geändert.")
 
 

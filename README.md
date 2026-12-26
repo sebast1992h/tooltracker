@@ -10,18 +10,49 @@ Werkzeugbestand und Verleih für den eigenen Haushalt. Selbst gehostet mit FastA
 - **Viele Werkzeuge:** Serienerfassung mit der Handykamera, CSV-Import mit Vorschau, Tabelle mit Mehrfachauswahl.
 - **Verleih:** Sofort verleihen oder für später reservieren. Überschneidungen werden abgelehnt.
 - **Historie:** Je Werkzeug und je Kontakt, wer was wann hatte.
-- **Erinnerungen:** Per Telegram mit Knöpfen für Rückgabe und Verlängerung, dazu optional ein Webhook.
+- **Erinnerungen:** Vor, an und nach der Fälligkeit per Telegram, mit Knöpfen für Rückgabe und Verlängerung.
+- **Verleihen per Telegram:** „Bohrhammer an Thomas, 14 Tage“ schreiben, fertig. Feste Regeln, keine KI.
+- **Nachfragen:** Freundliche Nachricht per WhatsApp oder SMS, schon vorformuliert.
+- **QR-Etiketten:** Für Werkzeuge und Kisten, auf Etikettenbögen mit 70 × 37 mm.
+- **Zugang:** Ein Login pro Person mit zweitem Faktor, alle mit gleichen Rechten.
 - **Sicherung:** Jede Nacht eine Kopie der Datenbank, dazu ein Komplett-Download als ZIP.
 
-> **Wichtig:** Diese Version hat noch keinen Login. Betreibe sie nur im Heimnetz.
-
-## Starten
+## Starten im Heimnetz
 
 ```bash
 docker compose up -d --build
+docker compose logs tooltracker | grep Einrichtungscode
 ```
 
-Danach im Browser `http://<SERVER-IP>:8095` öffnen. Telegram und Webhook richtest du unter **Mehr** ein.
+Öffne `http://<SERVER-IP>:8095`, gib den Einrichtungscode ein und lege dein Konto an. Danach richtest du
+den zweiten Faktor mit einer Authenticator-App ein. Weitere Personen lädst du unter **Mehr** per Link ein.
+
+## Betrieb auf einem vServer
+
+1. Lege beim Domain-Anbieter einen A-Eintrag für die Subdomain an, der auf die IP des vServers zeigt.
+2. Kopiere das Projekt auf den vServer, dann:
+   ```bash
+   cp .env.example .env    # Subdomain eintragen
+   docker compose -f docker-compose.vserver.yml --profile caddy up -d --build
+   ```
+   Caddy holt das HTTPS-Zertifikat selbst. Dafür müssen die Ports 80 und 443 frei und offen sein.
+3. Läuft auf dem Server schon ein Reverse Proxy (Traefik, Nginx Proxy Manager, Caddy), lass
+   `--profile caddy` weg und leite die Subdomain auf `127.0.0.1:8095`. Läuft der Proxy selbst in Docker, hänge
+   beide Container in dasselbe Docker-Netz und leite auf `tooltracker:8000`. Der Proxy muss `Host` und
+   `X-Forwarded-Proto` weitergeben.
+
+**Umzug vom Heimnetz:** Dort `docker compose down`, den Ordner `data` komplett auf den vServer kopieren,
+dann starten. Beide dürfen nicht gleichzeitig laufen, weil immer nur eine Installation den Telegram-Bot abfragen
+kann. Webhooks an Geräte im Heimnetz erreicht der vServer nicht ohne Weiteres.
+
+**Sicherung nach Hause holen:** `deploy/sicherung-holen.sh` läuft auf dem Server zu Hause und braucht `rsync`
+und einen SSH-Schlüssel für den vServer. Der Aufruf steht oben in der Datei.
+
+**Ausgesperrt?** Jede andere Person mit Zugang kann dir einen neuen Link erzeugen. Oder auf dem Server:
+
+```bash
+docker compose exec tooltracker python -m app.manage zugang "Dein Name"
+```
 
 ## Aktualisieren
 
@@ -34,49 +65,25 @@ Die Datenbank wird beim Start automatisch angepasst. Vorher legt ToolTracker ein
 `data/backups/vor-update-….db` ab. Um zurückzugehen: Container stoppen, diese Kopie als `data/tools.db`
 einsetzen, `tools.db-wal` und `tools.db-shm` löschen und die alte Version starten.
 
-## Telegram Bot Token & Chat-ID ermitteln
+## Telegram einrichten
 
-### 1. Bot erstellen & `TELEGRAM_BOT_TOKEN` holen
+1. Schreibe in Telegram **@BotFather** den Befehl `/newbot` und vergib Namen und Benutzernamen (endet auf `bot`).
+2. Trage den Token unter **Mehr** ein.
+3. Jede Person öffnet **Mehr**, **Mein Konto**, **Telegram verbinden** und tippt im Bot auf **Starten**.
 
-1. Öffne in Telegram den offiziellen Bot **@BotFather** (`https://t.me/BotFather`).
-2. Sende den Befehl `/newbot`.
-3. Folge den Anweisungen und vergebe einen **Anzeigenamen** sowie einen **Benutzernamen** (muss auf `bot` enden, z. B. `mein_werkzeug_bot`).
-4. `@BotFather` antwortet mit deinem **HTTP API Token**, etwa:
-   ```text
-   123456789:ABCdefGHIjklMNOpqrSTUvwxYZ1234567
-   ```
-   Diesen Wert trägst du als `TELEGRAM_BOT_TOKEN` ein.
+Danach verstehen sich Nachrichten wie diese:
 
-### 2. `TELEGRAM_CHAT_ID` ermitteln
+| Nachricht | Was passiert |
+| :--- | :--- |
+| `Bohrhammer` | Zeigt, wo er ist, und bietet Verleih oder Rückgabe an |
+| `Bohrhammer an Thomas, 14 Tage` | Verleiht sofort. Auch möglich: `bis Freitag`, `bis 5.1.`, `2 Wochen` |
+| `Bohrhammer zurück` | Bucht die Rückgabe |
+| `/verliehen` | Listet alles, was unterwegs ist |
 
-#### Variante A: Persönlicher Chat mit dem Bot
-1. Suche deinen neu erstellten Bot in Telegram und klicke auf **Starten** (oder sende ihm eine beliebige Nachricht, z. B. `Hallo`).
-2. Rufe im Browser oder per `curl` folgenden Link auf (Token ersetzen):
-   ```text
-   https://api.telegram.org/bot<DEIN_BOT_TOKEN>/getUpdates
-   ```
-3. Suche in der JSON-Antwort nach `"chat":{"id": ...}`:
-   ```json
-   "message": {
-     "chat": {
-       "id": 987654321,
-       "first_name": "Max",
-       "type": "private"
-     },
-     "text": "Hallo"
-   }
-   ```
-   Die Zahl unter `chat.id` (hier `987654321`) ist deine `TELEGRAM_CHAT_ID`.
-
-#### Variante B: Über `@userinfobot` oder `@getidsbot`
-Alternativ kannst du in Telegram `@userinfobot` oder `@getidsbot` starten – beide geben dir direkt deine numerische Chat/User-ID aus.
-
-#### Variante C: Telegram-Gruppe
-1. Füge deinen Bot der gewünschten Gruppe hinzu und schreibe eine Nachricht in die Gruppe.
-2. Rufe erneut `https://api.telegram.org/bot<DEIN_BOT_TOKEN>/getUpdates` auf.
-3. Gruppen-IDs beginnen in der Regel mit einem Minuszeichen, z. B. `-1001234567890`.
-
-> **Hinweis:** Falls du die Buttons in Telegram nutzen möchtest, starte den Bot einmal aktiv mit `/start`, damit Telegram Interaktionen mit dem Bot sauber zulässt.
+Ist etwas nicht eindeutig, fragt der Bot nach. Fremde Chats bekommen keine Antwort. Erinnerungen gehen an
+die Person, die verliehen hat. Der gemeinsame Telegram-Chat unter **Mehr** ist nur für Verleihe gedacht, bei
+denen das nicht geht, zum Beispiel aus der Zeit vor den Konten. Telegram-Nachrichten laufen über die Server
+von Telegram und enthalten Werkzeug, Name und Notiz.
 
 ## Lagerorte ordnen
 
@@ -90,6 +97,21 @@ umbenennst und bei „Liegt in“ die Werkstatt einträgst.
 Unter **Mehr** lässt sich der Bestand herunterladen, in Excel ändern und wieder einlesen. Die Spalte `ID`
 ordnet Zeilen vorhandenen Werkzeugen zu. Zeilen ohne ID werden neu angelegt, außer Name und Lagerort gibt
 es schon. Vor dem Speichern siehst du eine Vorschau.
+
+## QR-Etiketten
+
+Lege zuerst die öffentliche Adresse fest (unter **Mehr** oder mit `PUBLIC_URL`), denn sie steht in jedem Code.
+Etiketten gibt es auf der Seite jedes Werkzeugs und Lagerorts, für mehrere auf einmal in der Tabellenansicht.
+
+## Schnittstelle
+
+`/api/summary` liefert Kennzahlen und offene Verleihe als JSON. Den nötigen Schlüssel erzeugst du unter **Mehr**:
+
+```bash
+curl -H "Authorization: Bearer <SCHLÜSSEL>" https://werkzeug.deine-domain.de/api/summary
+```
+
+Mit demselben Schlüssel löst `POST /reminders/test` alle fälligen Erinnerungen sofort aus.
 
 ## Webhook
 
@@ -111,7 +133,8 @@ Ist eine Webhook-Adresse hinterlegt, schickt ToolTracker bei jedem Ereignis eine
 
 Kopiere `data/backups` und `data/uploads` regelmäßig auf ein anderes Gerät. Zum Wiederherstellen den
 Container stoppen, die gewünschte Kopie als `data/tools.db` einsetzen, `tools.db-wal` und `tools.db-shm`
-löschen, `uploads/` zurückkopieren und wieder starten. Die Dateien enthalten auch den Telegram-Token.
+löschen, `uploads/` zurückkopieren und wieder starten. Die Dateien enthalten auch den Telegram-Token und
+die Geheimnisse der Konten, bewahre sie also geschützt auf.
 
 ## Umgebungsvariablen
 
@@ -122,6 +145,10 @@ Telegram-, Webhook- und Uhrzeit-Werte gelten nur beim **allerersten Start**. Dan
 | `TZ` | `Europe/Berlin` | Zeitzone für Fälligkeiten und Erinnerungen |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | leer | Startwerte für Telegram |
 | `WEBHOOK_URL` | leer | Startwert für den Webhook |
+| `PUBLIC_URL` | leer | Öffentliche Adresse für QR-Codes und Einladungen |
+| `REQUIRE_2FA` | `true` | `false` macht den zweiten Faktor freiwillig (nur im Heimnetz sinnvoll) |
+| `SETUP_CODE` | zufällig | Eigener Einrichtungscode statt des Codes aus dem Log |
+| `COUNTRY_CODE` | `49` | Landesvorwahl für WhatsApp und SMS |
 | `REMINDER_HOUR`, `REMINDER_MINUTE` | `18`, `0` | Startwert für die Uhrzeit |
 
 ## Entwickeln

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from app import config, db, notify, reminders, telegram_bot
+from app import auth, config, db, notify, reminders, telegram_bot
 from app.main import app
 
 
@@ -51,11 +51,31 @@ def telegram(monkeypatch):
     return fake
 
 
+ORIGIN = {"origin": "http://testserver"}
+
+
+def sign_in(client, name="Sebastian", chat=None):
+    """Konto direkt anlegen und anmelden, ohne den Weg über die Anmeldeseiten."""
+    with db.get_db(write=True) as c:
+        user_id = c.execute("INSERT INTO users (name, password_hash, totp_secret, totp_confirmed, telegram_chat_id) "
+                            "VALUES (?, 'x', ?, 1, ?)", (name, auth.new_totp_secret(), chat)).lastrowid
+    client.cookies.set(auth.COOKIE, auth.start_session(user_id, "full", "Test"))
+    client.headers.update(ORIGIN)
+    return user_id
+
+
 @pytest.fixture
-def client(telegram):
+def visitor(telegram):
+    """Nicht angemeldet, noch kein Konto."""
     wipe()
-    with TestClient(app) as c:
+    with TestClient(app, headers=ORIGIN) as c:
         yield c
+
+
+@pytest.fixture
+def client(visitor):
+    sign_in(visitor)
+    return visitor
 
 
 @pytest.fixture

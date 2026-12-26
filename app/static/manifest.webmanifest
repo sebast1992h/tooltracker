@@ -1,0 +1,19 @@
+{
+  "name": "ToolTracker",
+  "short_name": "Werkzeug",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#E8EDEA",
+  "theme_color": "#1F5C4A",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Verleihen", "url": "/tools?status=available" },
+    { "name": "Werkzeug anlegen", "url": "/tools/new" }
+  ]
+}

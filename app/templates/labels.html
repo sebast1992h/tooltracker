@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}QR-Etiketten – ToolTracker{% endblock %}
+{% block content %}
+<div class="no-print">
+<h1>QR-Etiketten</h1>
+{% if count %}
+<p>{{ count }} Etikett{{ '' if count == 1 else 'en' }} für A4-Bögen mit 3 × 8 Feldern (70 × 37 mm). Drucke mit 100 % Größe und ohne Ränder.</p>
+<p class="{{ 'alert' if 'localhost' in base or base.startswith('http://') else 'help' }}">Die Codes führen zu <b>{{ base }}</b>. {% if base.startswith('http://') %}Lege vor dem Drucken unter <a href="/settings">Mehr</a> die öffentliche Adresse fest, sonst gelten die Etiketten nach dem Umzug nicht mehr.{% endif %}</p>
+<form method="get" action="/labels" class="form inline-form">
+  {% for k, v in params %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <div class="field"><label for="skip">Schon benutzte Felder auf dem ersten Bogen</label><input id="skip" type="number" name="skip" min="0" max="23" value="{{ skip }}"></div>
+  <button class="btn btn-quiet" type="submit">Anpassen</button>
+</form>
+<button class="btn" type="button" data-print>Drucken</button>
+{% else %}<div class="empty"><p>Nichts ausgewählt. Etiketten gibt es auf der Seite jedes Werkzeugs und Lagerorts, für mehrere auf einmal in der Tabellenansicht.</p><a class="btn" href="/tools?view=table">Zur Tabelle</a></div>{% endif %}
+</div>
+{% for sheet in sheets %}<div class="sheet">{% for item in sheet %}<div class="label">{% if item %}<img src="{{ item.qr }}" alt=""><div><b>{{ item.title }}</b><span>{{ item.sub }}</span></div>{% endif %}</div>{% endfor %}</div>{% endfor %}
+{% endblock %}

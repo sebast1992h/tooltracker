@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Personen – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>Personen mit Zugang</h1>
+<p>Alle haben die gleichen Rechte. Wer Werkzeug nur ausleiht, braucht keinen Zugang.</p>
+{% if link %}<div class="hint"><p>{% if link_for %}Mit diesem Link setzt {{ link_for }} Passwort und zweiten Faktor neu. Er gilt einen Tag.{% else %}Schick diesen Link der neuen Person. Er gilt 7 Tage und nur einmal.{% endif %}</p>
+<p><code class="code">{{ link }}</code></p><button class="btn btn-quiet" type="button" data-copy="{{ link }}">Link kopieren</button></div>{% endif %}
+<ul class="rows gap">
+{% for p in people %}<li><span class="grow">{{ p.name }}{% if p.id == user.id %} <span class="muted">(du)</span>{% endif %}
+  {% if p.disabled_at %}<br><span class="status-overdue">Gesperrt</span>{% elif p.telegram_chat_id %}<br><span class="muted">Telegram verbunden</span>{% endif %}</span>
+  {% if p.id != user.id %}<span class="actions">{% if p.disabled_at %}{{ ui.post('/people/%d/enable'|format(p.id), 'Freigeben', 'btn btn-quiet') }}
+  {% else %}{{ ui.post('/people/%d/renew'|format(p.id), 'Neuer Link', 'btn btn-quiet', p.name ~ ' muss dann Passwort und zweiten Faktor neu setzen. Fortfahren?') }}{{ ui.post('/people/%d/disable'|format(p.id), 'Sperren', 'btn btn-danger', p.name ~ ' sofort abmelden und sperren?') }}{% endif %}</span>{% endif %}</li>{% endfor %}
+</ul>
+<div class="actions gap">{{ ui.post('/people/invite', 'Person einladen') }}</div>
+</div>
+{% endblock %}

@@ -3,6 +3,8 @@
 {% block content %}
 {% if parent_path %}<p class="muted"><a href="/locations/{{ place.parent_id }}">{{ parent_path }}</a></p>{% endif %}
 <div class="page-head"><h1>{{ place.name }}</h1><a class="btn" href="/tools/new?location={{ full_path|urlencode }}&amp;series=1">Hier erfassen</a></div>
+<div class="actions"><a class="btn btn-quiet" href="/labels?places={{ place.id }}">QR-Etikett</a>
+{% if tools %}<a class="btn btn-quiet" href="/labels?inside={{ place.id }}">Etiketten für den Inhalt</a>{% endif %}</div>
 {% if place.notes %}<p class="note">{{ place.notes }}</p>{% endif %}
 {% if children %}<ul class="rows gap">{% for c in children %}<li><a class="cover grow" href="/locations/{{ c.id }}">{{ c.name }}</a><span class="muted">{{ c.total or 'leer' }}</span></li>{% endfor %}</ul>{% endif %}
 <h2>{{ tools|length }} Werkzeug{{ '' if tools|length == 1 else 'e' }}</h2>

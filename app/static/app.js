@@ -120,3 +120,16 @@ $$("[data-bulk]").forEach((form) => {
   addEventListener("pageshow", update);
   update();
 });
+
+// Nachricht bearbeiten: Links zu WhatsApp und SMS mitziehen
+$$("[data-message]").forEach((area) => area.addEventListener("input", () => {
+  $$("[data-link]").forEach((a) => { a.href = a.dataset.link + encodeURIComponent(area.value); });
+}));
+$$("[data-copy], [data-copy-from]").forEach((button) => button.addEventListener("click", async () => {
+  const text = button.dataset.copy || document.getElementById(button.dataset.copyFrom).value;
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Kopiert"; }
+  catch { prompt("Hier kopieren:", text); }
+  setTimeout(() => { button.textContent = label; }, 2000);
+}));
+$$("[data-print]").forEach((b) => b.addEventListener("click", () => print()));

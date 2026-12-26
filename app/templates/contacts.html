@@ -11,7 +11,8 @@
 <h2>Neuer Kontakt</h2>
 <form method="post" action="/contacts" class="form inline-form">
   <div class="field"><label for="name">Name</label><input id="name" name="name" required autocomplete="off"></div>
-  <div class="field"><label for="info">Telefon oder Hinweis</label><input id="info" name="info" autocomplete="off"></div>
+  <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" name="phone" autocomplete="off"></div>
+  <div class="field"><label for="info">Hinweis</label><input id="info" name="info" autocomplete="off"></div>
   <button class="btn" type="submit">Anlegen</button>
 </form>
 {% endblock %}

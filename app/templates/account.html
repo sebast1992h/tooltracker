@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Mein Konto – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<div class="page-head"><h1>{{ me.name }}</h1>{{ ui.post('/logout', 'Abmelden', 'btn btn-quiet') }}</div>
+{% if codes %}<div class="hint"><p>Deine neuen Notfallcodes. Die alten gelten nicht mehr, und diese werden nicht noch einmal angezeigt.</p>
+<ul class="codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul></div>{% endif %}
+<h2>Telegram</h2>
+{% if telegram_link %}
+<p>Öffne den Bot und tippe auf <b>Starten</b>. Der Link gilt 10 Minuten.</p>
+<div class="actions gap"><a class="btn" href="{{ telegram_link }}">Bot in Telegram öffnen</a><a class="btn btn-quiet" href="/account">Fertig</a></div>
+<p class="help">Klappt das nicht? Schreib dem Bot @{{ bot }}: <code class="code">/start {{ telegram_code }}</code></p>
+{% elif me.telegram_chat_id %}
+<p>Verbunden. Du bekommst Erinnerungen zu deinen Verleihen und kannst per Chat verleihen: Schreib dem Bot einfach den Namen eines Werkzeugs.</p>
+<div class="actions gap">{{ ui.post('/account/telegram/remove', 'Verbindung trennen', 'btn btn-quiet') }}</div>
+{% elif has_bot %}
+<p>Verbinde deinen Chat, um Erinnerungen zu bekommen und per Nachricht zu verleihen.</p>
+<div class="actions gap">{{ ui.post('/account/telegram', 'Telegram verbinden') }}</div>
+{% else %}<p>Dafür fehlt noch der Token eures Telegram-Bots. Du hinterlegst ihn unter <a href="/settings">Mehr</a>.</p>{% endif %}
+<h2>Zweiter Faktor</h2>
+{% if me.totp_confirmed %}
+<p>Eingerichtet. {{ codes_left }} Notfallcode{{ '' if codes_left == 1 else 's' }} übrig.</p>
+<form method="post" action="/account/codes" class="form"><div class="field"><label for="code">Aktueller Code aus der App</label><input id="code" name="code" class="digits" inputmode="numeric" autocomplete="one-time-code" required></div>
+<button class="btn btn-quiet" type="submit">Neue Notfallcodes erzeugen</button></form>
+{% else %}<p>Noch nicht eingerichtet. Ist die App aus dem Internet erreichbar, solltest du das nachholen.</p>
+<div class="actions gap">{{ ui.post('/account/2fa', 'Zweiten Faktor einrichten') }}</div>{% endif %}
+<h2>Passwort ändern</h2>
+<form method="post" action="/account/password" class="form">
+  <input type="hidden" name="username" autocomplete="username" value="{{ me.name }}">
+  <div class="field"><label for="current">Bisheriges Passwort</label><input id="current" type="password" name="current" required autocomplete="current-password"></div>
+  <div class="field"><label for="password">Neues Passwort</label><input id="password" type="password" name="password" required minlength="10" autocomplete="new-password"></div>
+  <button class="btn" type="submit">Passwort ändern</button>
+</form>
+<h2>Angemeldete Geräte</h2>
+<ul class="rows">{% for s in sessions %}<li><span class="grow">{{ s.user_agent|geraet }}</span><span class="muted">{% if s.token_hash == user.session %}dieses Gerät{% elif now - s.last_seen < 86400 %}heute aktiv{% else %}vor {{ ((now - s.last_seen) // 86400)|int|tage_dativ }}{% endif %}</span></li>{% endfor %}</ul>
+{% if sessions|length > 1 %}<div class="actions gap">{{ ui.post('/account/sessions', 'Alle anderen abmelden', 'btn btn-quiet') }}</div>{% endif %}
+</div>
+{% endblock %}

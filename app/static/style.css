@@ -194,3 +194,30 @@ td a { color: inherit; font-weight: 600; }
 @media (min-width: 48rem) {
   .bulk { grid-template-columns: 1fr 1fr auto; align-items: end; bottom: 1rem; }
 }
+
+/* Anmelden, Konto, Etiketten */
+.top-plain .brand { display: block; }
+.login { max-width: 26rem; margin: 1rem auto; }
+.login p { margin-bottom: .75rem; }
+.digits { font-size: 1.4rem; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.qr { display: block; margin: 1rem 0; border-radius: 8px; }
+.code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: .25rem .5rem; user-select: all; }
+.codes { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: 1rem 0; font-size: 1.15rem; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: end; }
+.pair .field { margin-bottom: 0; }
+.sheet { display: grid; grid-template-columns: repeat(3, 70mm); grid-auto-rows: 37mm; width: 210mm; background: #fff; color: #000; margin-top: 1.5rem; }
+.label { display: flex; align-items: center; gap: 3mm; padding: 4mm 5mm; overflow: hidden; outline: 1px dotted #bbb; }
+.label img { width: 25mm; height: 25mm; flex: none; }
+.label b { display: block; font: 700 12pt/1.15 "Barlow Semi Condensed", sans-serif; overflow-wrap: anywhere; hyphens: auto; }
+.label span { font-size: 8.5pt; line-height: 1.2; display: block; margin-top: 1mm; }
+@media screen { .sheet { zoom: .45; } }
+@media screen and (min-width: 56rem) { .sheet { zoom: 1; } }
+@page { size: A4; margin: 0; }
+@media print {
+  .top, .no-print, .toast, .skip, .defs { display: none !important; }
+  body, main { background: #fff; padding: 0; margin: 0; max-width: none; }
+  .sheet { margin: 0; break-after: page; }
+  .sheet:last-child { break-after: auto; }
+  .label { outline: 0; }
+}
+.edit { align-self: flex-start; padding: .6rem 0 .6rem .5rem; margin-top: -.4rem; }

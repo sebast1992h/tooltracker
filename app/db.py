@@ -88,7 +88,61 @@ def _m2_locations(conn: sqlite3.Connection) -> None:
                      (spellings[" ".join(row[0].split()).casefold()], row[0]))
 
 
-MIGRATIONS = [_m1_history, _m2_locations]
+def _m3_people(conn: sqlite3.Connection) -> None:
+    """Zugänge je Person, Telegram-Verknüpfung, Telefonnummern, gestufte Erinnerungen."""
+    for statement in (
+        """CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+            password_hash TEXT NOT NULL,
+            totp_secret TEXT NOT NULL DEFAULT '',
+            totp_confirmed INTEGER NOT NULL DEFAULT 0,
+            totp_last_step INTEGER NOT NULL DEFAULT 0,
+            telegram_chat_id TEXT DEFAULT NULL UNIQUE,
+            disabled_at TEXT DEFAULT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            stage TEXT NOT NULL,
+            user_agent TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL,
+            last_seen REAL NOT NULL
+        )""",
+        """CREATE TABLE recovery_codes (
+            code_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
+        )""",
+        # user_id gesetzt: Zugang dieser Person erneuern. Leer: neue Person einladen.
+        """CREATE TABLE invites (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at REAL NOT NULL
+        )""",
+        "CREATE TABLE failures (key TEXT NOT NULL, at REAL NOT NULL)",
+        "CREATE INDEX idx_failures ON failures(key, at)",
+        """CREATE TABLE telegram_codes (
+            code_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at REAL NOT NULL
+        )""",
+        "CREATE TABLE telegram_dialogs (chat_id TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at REAL NOT NULL)",
+        "ALTER TABLE loans ADD COLUMN created_at TEXT DEFAULT NULL",
+        "ALTER TABLE loans ADD COLUMN created_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL",
+        "ALTER TABLE loans ADD COLUMN returned_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL",
+        "ALTER TABLE loans ADD COLUMN last_reminder_key TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE contacts ADD COLUMN phone TEXT NOT NULL DEFAULT ''",
+    ):
+        conn.execute(statement)
+    from .phone import split_phone
+    for row in conn.execute("SELECT id, info FROM contacts WHERE info != ''").fetchall():
+        phone, rest = split_phone(row["info"])
+        if phone:
+            conn.execute("UPDATE contacts SET phone = ?, info = ? WHERE id = ?", (phone, rest, row["id"]))
+
+
+MIGRATIONS = [_m1_history, _m2_locations, _m3_people]
 
 
 def connect() -> sqlite3.Connection:
@@ -164,6 +218,9 @@ def init_db() -> None:
             "webhook_url": os.getenv("WEBHOOK_URL", "").strip(),
             "reminder_hour": os.getenv("REMINDER_HOUR", "18").strip(),
             "reminder_minute": os.getenv("REMINDER_MINUTE", "0").strip(),
+            "reminder_lead_days": "2",
+            "reminder_repeat_days": "7",
+            "api_key_hash": "",
         }
         for key, value in defaults.items():
             conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
