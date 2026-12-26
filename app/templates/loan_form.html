@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Verleih ändern' if loan else 'Verleihen' }} – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ tool.name }} {{ 'an wen?' if not loan else '' }}</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% for l in busy %}<p class="hint">{{ l.status_label }}: {{ l.contact_name }}, {{ l.start_date|datum }} bis {{ l.due_date|datum }}.</p>{% endfor %}
+<form method="post" action="{{ '/loans/%d'|format(loan.id) if loan else '/loans' }}" class="form">
+  <input type="hidden" name="next" value="{{ next }}">
+  {% if not loan %}<input type="hidden" name="tool_id" value="{{ tool.id }}">{% endif %}
+  <div class="field">
+    <label for="contact_name">Wer bekommt es?</label>
+    {% if recent %}<div class="chips" data-fill="contact_name">{% for name in recent %}<button type="button" class="chip" data-value="{{ name }}">{{ name }}</button>{% endfor %}</div>{% endif %}
+    <input id="contact_name" name="contact_name" list="contacts" required autocomplete="off" value="{{ values.contact_name or '' }}" placeholder="Name wählen oder neu eintippen">
+    <datalist id="contacts">{% for c in contacts %}<option value="{{ c.name }}"></option>{% endfor %}</datalist>
+  </div>
+  <div class="field">
+    <label for="due_date">Bis wann?</label>
+    <div class="chips" data-due="due_date" data-from="start_date">
+      {% for days, label in [(2, '2 Tage'), (7, '1 Woche'), (14, '2 Wochen'), (30, '1 Monat')] %}<button type="button" class="chip" data-days="{{ days }}">{{ label }}</button>{% endfor %}
+    </div>
+    <input id="due_date" type="date" name="due_date" required value="{{ values.due }}">
+  </div>
+  <details class="field"{% if loan or values.notes or values.start != today %} open{% endif %}>
+    <summary>Beginn, Notiz{% if not loan %} und Kontaktdaten{% endif %}</summary>
+    <div class="field"><label for="start_date">Beginn</label>
+      <input id="start_date" type="date" name="start_date" required value="{{ values.start }}">
+      <p class="help">Ein Datum in der Zukunft wird zur Reservierung.</p></div>
+    <div class="field"><label for="notes">Notiz</label>
+      <input id="notes" name="notes" value="{{ values.notes or '' }}" placeholder="z. B. mit 2 Akkus und Ladegerät"></div>
+    {% if not loan %}<div class="field"><label for="contact_info">Telefon oder Hinweis zur Person</label>
+      <input id="contact_info" name="contact_info" value="{{ values.contact_info or '' }}"></div>{% endif %}
+  </details>
+  <div class="actions"><button class="btn btn-big" type="submit">{{ 'Änderungen speichern' if loan else 'Verleihen' }}</button>
+  <a class="btn btn-quiet" href="{{ next }}">Abbrechen</a></div>
+</form>
+</div>
+{% endblock %}

@@ -1,0 +1,87 @@
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+{%- if name == 'loans' %}<path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/>
+{%- elif name == 'stock' %}<path d="M3 4h18v16H3zM3 12h18M8 8h.01M8 16h.01"/>
+{%- elif name == 'people' %}<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"/>
+{%- elif name == 'more' %}<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"/>
+{%- elif name == 'search' %}<path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 21 21"/>
+{%- elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+{%- elif name == 'tool' %}<path d="M14 6a5 5 0 0 1 6-1l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 22l-4-4 8-8a5 5 0 0 1 2-4z" transform="translate(-1 -1)"/>
+{%- elif name == 'place' %}<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"/>
+{%- elif name == 'close' %}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == 'back' %}<path d="M15 5l-7 7 7 7"/>
+{%- endif %}</svg>
+{%- endmacro %}
+
+{# Werkzeugwand: Ist ein Werkzeug weg, bleibt nur sein Umriss. #}
+{% macro thumb(photo, away=False) -%}
+<span class="thumb{% if away %} thumb-away{% endif %}">
+  {%- if photo is photo %}<img src="/uploads/thumbs/{{ photo }}" alt="" loading="lazy" width="64" height="64">
+  {%- else %}{{ icon('tool') }}{% endif -%}
+</span>
+{%- endmacro %}
+
+{# Zollstock: gelbe Länge = verstrichene Leihzeit bis zur Rückgabe. #}
+{% macro rule(loan) -%}
+<svg class="rule rule-{{ loan.state }}" role="img" aria-label="{{ loan.days_elapsed }} von {{ loan.reminder_days }} Tagen vorbei">
+  <rect class="rule-rest" width="100%" height="100%" rx="2"/>
+  <rect class="rule-gone" width="{{ [loan.progress, 2]|max }}%" height="100%" rx="2"/>
+  <rect width="100%" height="100%" fill="url(#ticks)"/>
+</svg>
+{%- endmacro %}
+
+{% macro post(action, label, cls='btn', confirm='', hidden={}) -%}
+<form method="post" action="{{ action }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+  <input type="hidden" name="next" value="{{ path }}">
+  {%- for key, value in hidden.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+  <button class="{{ cls }}" type="submit">{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{% macro loan_actions(loan) -%}
+<div class="actions">
+  {% if loan.state == 'planned' %}
+    {{ post('/loans/%d/cancel'|format(loan.id), 'Stornieren', 'btn btn-quiet') }}
+  {% else %}
+    {{ post('/loans/%d/return'|format(loan.id), 'Zurück', 'btn') }}
+    {{ post('/loans/%d/extend'|format(loan.id), '+7 Tage', 'btn btn-quiet', hidden={'days': 7}) }}
+  {% endif %}
+  <a class="btn btn-quiet" href="/loans/{{ loan.id }}/edit?next={{ path|urlencode }}">Ändern</a>
+</div>
+{%- endmacro %}
+
+{% macro loan_card(loan, show='both') -%}
+<li class="loan loan-{{ loan.state }}">
+  <div class="loan-head">
+    {{ thumb(loan.tool_photo, loan.state != 'planned') }}
+    <div class="grow">
+      <h3>{% if show == 'contact' %}<a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a>
+        {%- else %}<a href="/tools/{{ loan.tool_id }}">{{ loan.tool_name }}</a>{% endif %}</h3>
+      <p class="muted">
+        {%- if show == 'both' %}{{ 'für' if loan.state == 'planned' else 'bei' }} <a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a>{% if loan.state != 'planned' %}, {% endif %}{% endif -%}
+        {%- if loan.state == 'planned' %} {{ loan.start_date|datum }} bis {{ loan.due_date|datum }}
+        {%- else %}{{ loan.start_date|seit }}{% endif -%}
+      </p>
+    </div>
+  </div>
+  {% if loan.state == 'planned' %}<p class="status status-planned">{{ loan.status_label }}</p>
+  {% else %}{{ rule(loan) }}
+  <p class="status status-{{ loan.state }}">{{ loan.status_label }}<span class="muted">, {{ loan.due_date|datum }}</span></p>{% endif %}
+  {% if loan.notes %}<p class="note">{{ loan.notes }}</p>{% endif %}
+  {{ loan_actions(loan) }}
+</li>
+{%- endmacro %}
+
+{% macro history(items, show) -%}
+<ul class="history">
+  {% for l in items %}
+  <li>
+    <span class="grow">{% if show == 'contact' %}<a href="/contacts/{{ l.contact_id }}">{{ l.contact_name }}</a>
+      {%- else %}<a href="/tools/{{ l.tool_id }}">{{ l.tool_name }}</a>{% endif %}
+      {%- if l.notes %}<span class="muted"> ({{ l.notes }})</span>{% endif %}</span>
+    <span class="muted">{% if l.state == 'canceled' %}{{ l.start_date|datum }}, storniert
+      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}</span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}

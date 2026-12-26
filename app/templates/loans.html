@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Verliehen – ToolTracker{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Verliehen</h1><a class="btn" href="/tools?status=available">Verleihen</a></div>
+{% if current %}
+<ul class="loans">{% for loan in current %}{{ ui.loan_card(loan) }}{% endfor %}</ul>
+{% elif tool_count %}
+<div class="empty"><p>Alles ist da. Gerade ist nichts verliehen.</p></div>
+{% else %}
+<div class="empty"><p>Dein Bestand ist noch leer. Leg das erste Werkzeug an, am schnellsten mit einem Foto.</p>
+<a class="btn" href="/tools/new">Erstes Werkzeug anlegen</a></div>
+{% endif %}
+{% if planned %}
+<h2>Reserviert</h2>
+<ul class="loans">{% for loan in planned %}{{ ui.loan_card(loan) }}{% endfor %}</ul>
+{% endif %}
+{% endblock %}

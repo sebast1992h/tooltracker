@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Kontakte – ToolTracker{% endblock %}
+{% block content %}
+<h1>Kontakte</h1>
+{% if contacts %}
+<ul class="rows">
+  {% for c in contacts %}<li><a class="cover grow" href="/contacts/{{ c.id }}">{{ c.name }}</a>
+    <span class="{{ 'status status-active' if c.open_count else 'muted' }}">{% if c.open_count %}{{ c.open_count }} offen{% elif c.total %}{{ c.total }} erledigt{% endif %}</span></li>{% endfor %}
+</ul>
+{% else %}<div class="empty"><p>Noch keine Kontakte. Sie entstehen von selbst, wenn du etwas verleihst.</p></div>{% endif %}
+<h2>Neuer Kontakt</h2>
+<form method="post" action="/contacts" class="form inline-form">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" required autocomplete="off"></div>
+  <div class="field"><label for="info">Telefon oder Hinweis</label><input id="info" name="info" autocomplete="off"></div>
+  <button class="btn" type="submit">Anlegen</button>
+</form>
+{% endblock %}

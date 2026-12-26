@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}{{ tool.name }} – ToolTracker{% endblock %}
+{% block content %}
+<div class="detail">
+  <div class="detail-photo">
+    {% if tool.photo_filename is photo %}<a href="/uploads/{{ tool.photo_filename }}"><img src="/uploads/{{ tool.photo_filename }}" alt="Foto: {{ tool.name }}"></a>
+    {% else %}<a class="no-photo" href="/tools/{{ tool.id }}/edit">{{ ui.icon('tool') }}<span>Foto hinzufügen</span></a>{% endif %}
+  </div>
+  <div>
+    <h1>{{ tool.name }}</h1>
+    {% if tool.archived_at %}<p class="alert">Dieses Werkzeug liegt im Archiv.</p>{% endif %}
+    <dl class="facts">
+      <div><dt>Lagerort</dt><dd>{{ tool.location or 'Nicht angegeben' }}</dd></div>
+      {% if tool.category %}<div><dt>Kategorie</dt><dd><a href="/tools?category={{ tool.category|urlencode }}">{{ tool.category }}</a></dd></div>{% endif %}
+      {% if tool.notes %}<div><dt>Notiz</dt><dd class="pre">{{ tool.notes }}</dd></div>{% endif %}
+    </dl>
+    <div class="actions">
+      {% if tool.archived_at %}
+        {{ ui.post('/tools/%d/restore'|format(tool.id), 'Zurück in den Bestand') }}
+        {{ ui.post('/tools/%d/delete'|format(tool.id), 'Endgültig löschen', 'btn btn-danger', 'Werkzeug, Foto und die ganze Verleih-Historie endgültig löschen?') }}
+      {% else %}
+        <a class="btn" href="/loans/new?tool={{ tool.id }}&amp;next={{ path|urlencode }}">{{ 'Reservieren' if current else 'Verleihen' }}</a>
+        <a class="btn btn-quiet" href="/tools/{{ tool.id }}/edit">Bearbeiten</a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% if current %}<h2>Gerade verliehen</h2><ul class="loans">{% for l in current %}{{ ui.loan_card(l, 'contact') }}{% endfor %}</ul>{% endif %}
+{% if planned %}<h2>Reserviert</h2><ul class="loans">{% for l in planned %}{{ ui.loan_card(l, 'contact') }}{% endfor %}</ul>{% endif %}
+<h2>Frühere Verleihe</h2>
+{% if history %}{{ ui.history(history, 'contact') }}{% else %}<p class="muted">Bisher keine.</p>{% endif %}
+{% if not tool.archived_at %}
+<div class="danger-zone">{{ ui.post('/tools/%d/archive'|format(tool.id), 'Ins Archiv legen', 'btn btn-quiet') }}
+<p class="help">Für verkaufte oder kaputte Werkzeuge. Die Historie bleibt erhalten.</p></div>
+{% endif %}
+{% endblock %}

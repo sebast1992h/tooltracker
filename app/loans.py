@@ -1,0 +1,177 @@
+"""Verleih-Regeln. Web und Telegram benutzen dieselben Funktionen."""
+import sqlite3
+from datetime import date, timedelta
+from typing import Optional
+
+from . import dates
+
+OPEN = "l.returned_at IS NULL AND l.canceled_at IS NULL"
+
+SELECT = """
+    SELECT l.*, t.name AS tool_name, t.category AS tool_category,
+           t.location AS tool_location, t.photo_filename AS tool_photo,
+           c.name AS contact_name, c.info AS contact_info
+    FROM loans l
+    JOIN tools t ON t.id = l.tool_id
+    JOIN contacts c ON c.id = l.contact_id
+"""
+
+
+class RuleError(ValueError):
+    """Verständliche Meldung, die direkt angezeigt werden darf."""
+
+
+def enrich(row: sqlite3.Row) -> dict:
+    item = dict(row)
+    today = date.today()
+    start, due = dates.parse(item["start_date"]), dates.parse(item["due_date"])
+    item["reminder_days"] = (due - start).days
+    item["days_elapsed"] = (today - start).days
+    item["days_until_due"] = (due - today).days
+    if item["canceled_at"]:
+        item["state"], item["status_label"] = "canceled", "Storniert"
+    elif item["returned_at"]:
+        item["state"] = "returned"
+        item["status_label"] = f"Zurück am {dates.spoken(item['returned_at'])}"
+    elif start > today:
+        item["state"], item["status_label"] = "planned", f"Reserviert ab {dates.spoken(start)}"
+    else:
+        left = item["days_until_due"]
+        item["state"] = "overdue" if left < 0 else "due_soon" if left <= 3 else "active"
+        item["status_label"] = dates.due_text(due)
+    total = max(1, item["reminder_days"])
+    item["progress"] = max(0, min(100, round(100 * item["days_elapsed"] / total)))
+    return item
+
+
+def find(conn, where: str = "1=1", params=(), order: str = "l.due_date, l.id") -> list[dict]:
+    return [enrich(r) for r in conn.execute(f"{SELECT} WHERE {where} ORDER BY {order}", params)]
+
+
+def get(conn, loan_id: int) -> Optional[dict]:
+    found = find(conn, "l.id = ?", (loan_id,))
+    return found[0] if found else None
+
+
+def open_loans(conn) -> list[dict]:
+    return find(conn, OPEN)
+
+
+def _parse_range(start, due) -> tuple[date, date]:
+    try:
+        start, due = dates.parse(start), dates.parse(due)
+    except ValueError:
+        raise RuleError("Das Datum ist ungültig. Bitte wähle es im Kalender aus.") from None
+    if due < start:
+        raise RuleError("Das Rückgabedatum liegt vor dem Beginn.")
+    if (due - start).days > 3650:
+        raise RuleError("Der Zeitraum darf höchstens zehn Jahre lang sein.")
+    return start, due
+
+
+def check_free(conn, tool_id: int, start: date, due: date, ignore: int = 0) -> None:
+    """Wirft RuleError, wenn das Werkzeug im Zeitraum schon vergeben ist."""
+    today = date.today()
+    for other in find(conn, f"{OPEN} AND l.tool_id = ? AND l.id != ?", (tool_id, ignore)):
+        o_start, o_due = dates.parse(other["start_date"]), dates.parse(other["due_date"])
+        # Überfällig heißt: Niemand weiß, wann es zurückkommt.
+        o_end = date.max if o_due < today and o_start <= today else o_due
+        if start <= o_end and o_start <= due:
+            if o_start > today:
+                raise RuleError(
+                    f"„{other['tool_name']}“ ist vom {dates.spoken(o_start)} bis "
+                    f"{dates.spoken(o_due)} für {other['contact_name']} reserviert."
+                )
+            raise RuleError(
+                f"„{other['tool_name']}“ ist gerade bei {other['contact_name']} "
+                f"({other['status_label'].lower()})."
+            )
+
+
+def contact_id_for(conn, name: str, info: str = "") -> int:
+    """Vorhandenen Kontakt finden (Groß-/Kleinschreibung egal) oder anlegen."""
+    name = " ".join(name.split())
+    if not name:
+        raise RuleError("Bitte gib an, wer das Werkzeug bekommt.")
+    for row in conn.execute("SELECT id, name FROM contacts"):
+        if row["name"].casefold() == name.casefold():
+            if info.strip():
+                conn.execute("UPDATE contacts SET info = ? WHERE id = ?", (info.strip(), row["id"]))
+            return row["id"]
+    return conn.execute(
+        "INSERT INTO contacts (name, info) VALUES (?, ?)", (name, info.strip())
+    ).lastrowid
+
+
+def create(conn, tool_id: int, contact_name: str, start, due,
+           contact_info: str = "", notes: str = "") -> dict:
+    start, due = _parse_range(start, due)
+    tool = conn.execute("SELECT * FROM tools WHERE id = ?", (tool_id,)).fetchone()
+    if not tool or tool["archived_at"]:
+        raise RuleError("Dieses Werkzeug gibt es nicht mehr im Bestand.")
+    check_free(conn, tool_id, start, due)
+    contact_id = contact_id_for(conn, contact_name, contact_info)
+    loan_id = conn.execute(
+        "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (tool_id, contact_id, start.isoformat(), due.isoformat(), (due - start).days, notes.strip()),
+    ).lastrowid
+    return get(conn, loan_id)
+
+
+def update(conn, loan_id: int, contact_name: str, start, due, notes: str) -> dict:
+    loan = _require_open(conn, loan_id)
+    start, due = _parse_range(start, due)
+    check_free(conn, loan["tool_id"], start, due, ignore=loan_id)
+    conn.execute(
+        "UPDATE loans SET contact_id = ?, start_date = ?, due_date = ?, reminder_days = ?, notes = ? "
+        "WHERE id = ?",
+        (contact_id_for(conn, contact_name), start.isoformat(), due.isoformat(),
+         (due - start).days, notes.strip(), loan_id),
+    )
+    return get(conn, loan_id)
+
+
+def _require_open(conn, loan_id: int) -> dict:
+    loan = get(conn, loan_id)
+    if not loan:
+        raise RuleError("Diesen Verleih gibt es nicht mehr.")
+    if loan["state"] in ("returned", "canceled"):
+        raise RuleError(f"Dieser Verleih ist schon abgeschlossen ({loan['status_label'].lower()}).")
+    return loan
+
+
+def give_back(conn, loan_id: int) -> dict:
+    loan = _require_open(conn, loan_id)
+    if loan["state"] == "planned":
+        raise RuleError("Das Werkzeug wurde noch nicht übergeben. Storniere stattdessen die Reservierung.")
+    conn.execute("UPDATE loans SET returned_at = ? WHERE id = ?", (date.today().isoformat(), loan_id))
+    return get(conn, loan_id)
+
+
+def cancel(conn, loan_id: int) -> dict:
+    _require_open(conn, loan_id)
+    conn.execute("UPDATE loans SET canceled_at = ? WHERE id = ?", (date.today().isoformat(), loan_id))
+    return get(conn, loan_id)
+
+
+def reopen(conn, loan_id: int) -> dict:
+    """Rückgabe oder Stornierung rückgängig machen."""
+    loan = get(conn, loan_id)
+    if not loan:
+        raise RuleError("Diesen Verleih gibt es nicht mehr.")
+    check_free(conn, loan["tool_id"], dates.parse(loan["start_date"]),
+               max(dates.parse(loan["due_date"]), date.today()), ignore=loan_id)
+    conn.execute("UPDATE loans SET returned_at = NULL, canceled_at = NULL WHERE id = ?", (loan_id,))
+    return get(conn, loan_id)
+
+
+def extend(conn, loan_id: int, days: int) -> dict:
+    """Verlängert ab Fälligkeit, bei überfälligen Verleihen ab heute."""
+    loan = _require_open(conn, loan_id)
+    start = dates.parse(loan["start_date"])
+    due = max(dates.parse(loan["due_date"]), date.today()) + timedelta(days=days)
+    check_free(conn, loan["tool_id"], start, due, ignore=loan_id)
+    conn.execute("UPDATE loans SET due_date = ?, reminder_days = ? WHERE id = ?",
+                 (due.isoformat(), (due - start).days, loan_id))
+    return get(conn, loan_id)

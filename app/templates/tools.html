@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}Bestand – ToolTracker{% endblock %}
+{% block content %}
+{% set archive = filters.status == 'archived' %}
+<div class="page-head"><h1>{{ 'Archiv' if archive else 'Bestand' }}</h1>{% if not archive %}<a class="btn" href="/tools/new">Werkzeug anlegen</a>{% endif %}</div>
+<form class="filters" method="get" action="/tools" data-autosubmit>
+  {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+  <select name="category" aria-label="Kategorie"><option value="">Alle Kategorien</option>
+    {% for c in categories %}<option{% if c == filters.category %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <select name="location" aria-label="Lagerort"><option value="">Alle Lagerorte</option>
+    {% for l in locations %}<option{% if l == filters.location %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="status" aria-label="Status">
+    {% for value, label in [('', 'Alle'), ('available', 'Verfügbar'), ('loaned', 'Verliehen'), ('archived', 'Archiv')] %}<option value="{{ value }}"{% if value == filters.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <noscript><button class="btn btn-quiet">Filtern</button></noscript>
+</form>
+{% if filters.q or filters.category or filters.location or filters.status %}
+<p class="result">{{ tools|length }} von {{ total }}{% if filters.q %} für „{{ filters.q }}“{% endif %}. <a href="/tools">Filter zurücksetzen</a></p>
+{% endif %}
+{% if tools %}
+<ul class="tools">
+  {% for t in tools %}{% set away = t.loan and t.loan.state != 'planned' %}
+  <li class="tool">
+    {{ ui.thumb(t.photo_filename, away) }}
+    <div class="grow">
+      <h3><a class="cover" href="/tools/{{ t.id }}">{{ t.name }}</a></h3>
+      <p class="muted">{{ t.location or 'Ohne Lagerort' }}{% if t.category %} ({{ t.category }}){% endif %}</p>
+      {% if t.loan %}<p class="status status-{{ t.loan.state }}">{% if away %}Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}{% else %}{{ t.loan.status_label }}{% endif %}</p>{% endif %}
+    </div>
+    {% if not away and not archive %}<a class="btn btn-quiet above" href="/loans/new?tool={{ t.id }}&amp;next={{ path|urlencode }}" aria-label="{{ t.name }} verleihen">Verleihen</a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% elif total %}
+<div class="empty"><p>Kein Werkzeug passt dazu.</p><a class="btn" href="/tools">Filter zurücksetzen</a></div>
+{% elif archive %}
+<div class="empty"><p>Das Archiv ist leer.</p></div>
+{% else %}
+<div class="empty"><p>Noch kein Werkzeug angelegt. Am schnellsten geht es mit einem Foto.</p><a class="btn" href="/tools/new">Erstes Werkzeug anlegen</a></div>
+{% endif %}
+{% endblock %}

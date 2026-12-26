@@ -1,0 +1,159 @@
+"""Datenbankzugriff und Migrationen.
+
+Neue Felder kommen ausschließlich über eine neue Funktion in MIGRATIONS dazu.
+Die Versionsnummer steht in `PRAGMA user_version`. Vor jeder Migration einer
+bestehenden Datenbank wird automatisch eine Kopie in data/backups abgelegt.
+"""
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Iterator
+
+from . import config
+
+BASE_SCHEMA = [
+    """CREATE TABLE IF NOT EXISTS tools (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        category TEXT DEFAULT '',
+        location TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        photo_filename TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )""",
+    """CREATE TABLE IF NOT EXISTS contacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        info TEXT DEFAULT ''
+    )""",
+    """CREATE TABLE IF NOT EXISTS loans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tool_id INTEGER NOT NULL,
+        contact_id INTEGER NOT NULL,
+        start_date TEXT NOT NULL,
+        reminder_days INTEGER NOT NULL DEFAULT 30,
+        notes TEXT DEFAULT '',
+        returned_at TEXT DEFAULT NULL,
+        last_reminded_date TEXT DEFAULT NULL,
+        FOREIGN KEY (tool_id) REFERENCES tools(id) ON DELETE CASCADE,
+        FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE RESTRICT
+    )""",
+    """CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL DEFAULT ''
+    )""",
+]
+
+
+def _m1_history(conn: sqlite3.Connection) -> None:
+    """Archiv, echte Fälligkeit und eigener Status für Stornierungen."""
+    conn.execute("ALTER TABLE tools ADD COLUMN archived_at TEXT DEFAULT NULL")
+    conn.execute("ALTER TABLE loans ADD COLUMN due_date TEXT NOT NULL DEFAULT ''")
+    conn.execute("ALTER TABLE loans ADD COLUMN canceled_at TEXT DEFAULT NULL")
+    conn.execute("UPDATE loans SET due_date = date(start_date, '+' || reminder_days || ' days')")
+    # Früher wurde eine Stornierung als Rückgabe vor dem Startdatum gespeichert.
+    conn.execute(
+        "UPDATE loans SET canceled_at = returned_at, returned_at = NULL "
+        "WHERE returned_at IS NOT NULL AND returned_at < start_date"
+    )
+    conn.execute("CREATE INDEX idx_loans_tool ON loans(tool_id)")
+    conn.execute("CREATE INDEX idx_loans_contact ON loans(contact_id)")
+
+
+MIGRATIONS = [_m1_history]
+
+
+def connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(config.DB_PATH, timeout=10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@contextmanager
+def get_db(write: bool = False) -> Iterator[sqlite3.Connection]:
+    """Verbindung mit Commit bei Erfolg und Rollback bei Fehlern.
+
+    write=True sperrt sofort zum Schreiben. Das ist nötig, wenn erst geprüft und
+    dann gespeichert wird, damit niemand dazwischenkommt.
+    """
+    conn = connect()
+    try:
+        if write:
+            conn.execute("BEGIN IMMEDIATE")
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def copy_database(target) -> None:
+    """Konsistente Kopie, auch während die App läuft."""
+    source, dest = connect(), sqlite3.connect(target)
+    try:
+        source.backup(dest)
+    finally:
+        dest.close()
+        source.close()
+
+
+def init_db() -> None:
+    conn = connect()
+    conn.isolation_level = None  # Transaktionen von Hand, damit auch ALTER TABLE zurückrollt
+    try:
+        conn.execute("PRAGMA journal_mode = WAL")
+        existing = conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'tools'").fetchone()
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version > len(MIGRATIONS):
+            raise RuntimeError(
+                f"Die Datenbank (Version {version}) ist neuer als dieses Programm "
+                f"(Version {len(MIGRATIONS)}). Bitte die neuere Programmversion starten."
+            )
+        if existing and version < len(MIGRATIONS):
+            stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
+            copy_database(config.BACKUP_DIR / f"vor-update-{version}-auf-{len(MIGRATIONS)}_{stamp}.db")
+
+        for statement in BASE_SCHEMA:
+            conn.execute(statement)
+        for number, migration in enumerate(MIGRATIONS, start=1):
+            if number <= version:
+                continue
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                migration(conn)
+                conn.execute(f"PRAGMA user_version = {number}")
+                conn.execute("COMMIT")
+            except BaseException:
+                conn.execute("ROLLBACK")
+                raise
+
+        defaults = {
+            "telegram_bot_token": os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
+            "telegram_chat_id": os.getenv("TELEGRAM_CHAT_ID", "").strip(),
+            "webhook_url": os.getenv("WEBHOOK_URL", "").strip(),
+            "reminder_hour": os.getenv("REMINDER_HOUR", "18").strip(),
+            "reminder_minute": os.getenv("REMINDER_MINUTE", "0").strip(),
+        }
+        for key, value in defaults.items():
+            conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
+    finally:
+        conn.close()
+
+
+def get_settings() -> dict[str, str]:
+    with get_db() as conn:
+        return {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM settings")}
+
+
+def save_settings(values: dict[str, str]) -> None:
+    with get_db(write=True) as conn:
+        for key, value in values.items():
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )

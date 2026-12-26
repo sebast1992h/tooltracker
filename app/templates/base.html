@@ -1,0 +1,46 @@
+{% import 'ui.html' as ui with context %}<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}ToolTracker{% endblock %}</title>
+  <meta name="theme-color" content="#1F5C4A">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_version }}">
+  <script src="/static/app.js?v={{ asset_version }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#inhalt">Zum Inhalt springen</a>
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+  <pattern id="ticks" width="40" height="14" patternUnits="userSpaceOnUse">
+    <path d="M8 14V9M16 14V9M24 14V9M32 14V9M40 14V4M0 14V4" class="tick"/>
+  </pattern>
+</defs></svg>
+{% macro tab(href, name, label, active) %}<a href="{{ href }}"{% if active %} aria-current="page"{% endif %}>{{ ui.icon(name) }}<span>{{ label }}</span></a>{% endmacro %}
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="/">ToolTracker</a>
+    <form class="search" action="/tools" method="get" role="search">
+      {{ ui.icon('search') }}
+      <input type="search" name="q" value="{{ filters.q if filters is defined else '' }}" placeholder="Werkzeug, Ort oder Person" aria-label="Suchen" autocomplete="off">
+    </form>
+    <nav class="tabs" aria-label="Hauptmenü">
+      {{ tab('/', 'loans', 'Verliehen', path == '/' or path.startswith('/loans')) }}
+      {{ tab('/tools', 'stock', 'Bestand', path.startswith('/tools')) }}
+      {{ tab('/contacts', 'people', 'Kontakte', path.startswith('/contacts')) }}
+      {{ tab('/settings', 'more', 'Mehr', path.startswith('/settings')) }}
+    </nav>
+  </div>
+</header>
+<main id="inhalt">
+{% block content %}{% endblock %}
+</main>
+{% if flash %}
+<div class="toast{% if flash.error %} toast-error{% endif %}" role="status">
+  <span class="grow">{{ flash.text }}</span>
+  {% if flash.undo %}<form method="post" action="{{ flash.undo }}"><input type="hidden" name="next" value="{{ path }}"><button type="submit">Rückgängig</button></form>{% endif %}
+  <button type="button" data-close aria-label="Meldung schließen">{{ ui.icon('close') }}</button>
+</div>
+{% endif %}
+</body>
+</html>
