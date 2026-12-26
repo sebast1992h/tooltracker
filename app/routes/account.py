@@ -244,6 +244,21 @@ def unlink_telegram(request: Request):
     return go("/account", "Telegram ist nicht mehr verbunden.")
 
 
+@router.post("/account/calendar")
+def new_calendar_link(request: Request):
+    token = secrets.token_urlsafe(24)
+    with get_db(write=True) as conn:
+        conn.execute("UPDATE users SET calendar_hash = ? WHERE id = ?", (auth.digest(token), request.state.user["id"]))
+    return _account_page(request, calendar_link=f"{base_url(request)}/calendar/{token}.ics")
+
+
+@router.post("/account/calendar/remove")
+def remove_calendar_link(request: Request):
+    with get_db(write=True) as conn:
+        conn.execute("UPDATE users SET calendar_hash = '' WHERE id = ?", (request.state.user["id"],))
+    return go("/account", "Das Kalender-Abo ist beendet. Der alte Link gilt nicht mehr.")
+
+
 # --- Personen mit Zugang (alle haben die gleichen Rechte) --------------------------------
 
 def _people_page(request: Request, **context):

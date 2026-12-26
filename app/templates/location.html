@@ -9,6 +9,7 @@
 {% if children %}<ul class="rows gap">{% for c in children %}<li><a class="cover grow" href="/locations/{{ c.id }}">{{ c.name }}</a><span class="muted">{{ c.total or 'leer' }}</span></li>{% endfor %}</ul>{% endif %}
 <h2>{{ tools|length }} Werkzeug{{ '' if tools|length == 1 else 'e' }}</h2>
 {% if tools %}<ul class="tools">{% for t in tools %}{{ ui.tool_row(t) }}{% endfor %}</ul>{% else %}<p class="muted">Hier liegt noch nichts.</p>{% endif %}
+{% if supplies %}<h2>Material</h2><ul class="rows">{% for s in supplies %}<li><a class="cover grow" href="/supplies/{{ s.id }}">{{ s.name }}</a><span class="{{ 'status-overdue' if s.low else 'muted' }}">{{ s.amount }}</span></li>{% endfor %}</ul>{% endif %}
 <h2>Lagerort bearbeiten</h2>
 <form method="post" action="/locations/{{ place.id }}" class="form narrow-left">
   <div class="field"><label for="name">Name</label><input id="name" name="name" required value="{{ place.name }}"></div>

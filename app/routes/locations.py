@@ -1,7 +1,7 @@
 """Lagerorte ansehen, umbenennen, verschieben."""
 from fastapi import APIRouter, Form, HTTPException, Request
 
-from .. import locations, search
+from .. import locations, search, supplies
 from ..db import get_db
 from ..errors import RuleError
 from ..web import go, page
@@ -37,12 +37,13 @@ def location_detail(request: Request, location_id: int):
         paths = locations.paths(conn)
         inside = locations.subtree(conn, location_id)
         tools = [t for t in search.tools(conn) if t["location_id"] in inside]
+        material = [s for s in supplies.all_items(conn) if s["location_id"] in inside]
         children = [p for p in locations.tree(conn) if p["parent_id"] == location_id]
     own = paths[location_id] + locations.SEPARATOR
     for tool in tools:  # nur zeigen, wo genau darin
         tool["path"] = tool["path"][len(own):] if tool["path"].startswith(own) else ""
     return page(request, "location.html", place=place, full_path=paths[location_id],
-                parent_path=paths.get(place["parent_id"], ""), tools=tools, children=children,
+                parent_path=paths.get(place["parent_id"], ""), tools=tools, children=children, supplies=material,
                 paths=sorted((p for i, p in paths.items() if i not in inside), key=locations.natural))
 
 

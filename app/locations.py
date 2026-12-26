@@ -109,6 +109,7 @@ def delete(conn, location_id: int) -> int:
             raise RuleError(f"„{child['name']}“ gibt es eine Ebene höher schon. Benenne es vorher um.")
     conn.execute("UPDATE locations SET parent_id = ? WHERE parent_id = ?", (parent, location_id))
     moved = conn.execute("UPDATE tools SET location_id = ? WHERE location_id = ?", (parent, location_id)).rowcount
+    conn.execute("UPDATE supplies SET location_id = ? WHERE location_id = ?", (parent, location_id))
     conn.execute("UPDATE borrowed SET location_id = ? WHERE location_id = ?", (parent, location_id))
     conn.execute("DELETE FROM locations WHERE id = ?", (location_id,))
     return moved

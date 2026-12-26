@@ -33,7 +33,7 @@ def export(tools: list[dict]) -> bytes:
     writer.writerow(COLUMNS)
     for t in tools:
         loan = t["loan"]
-        status = "Verfügbar" if not loan else "Reserviert" if loan["state"] == "planned" else "Verliehen"
+        status = "Defekt" if t["defect"] else "Verfügbar" if not loan else "Reserviert" if loan["state"] == "planned" else "Verliehen"
         writer.writerow([t["id"], *(_safe(v) for v in (t["name"], t["category"], t["path"], t["notes"])), status,
                          _safe(loan["contact_name"]) if loan else "", loan["due_date"] if loan else ""])
     return out.getvalue().encode("utf-8-sig")  # Excel erkennt Umlaute nur mit BOM

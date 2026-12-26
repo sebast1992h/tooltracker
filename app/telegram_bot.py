@@ -5,12 +5,12 @@ import logging
 import time
 from typing import Optional
 
-from . import auth, borrowed, dates, loans, notify, telegram_dialog
+from . import auth, borrowed, dates, defects, loans, notify, telegram_dialog, waiting
 from .db import get_db, get_settings
 from .errors import RuleError
 
 log = logging.getLogger("tooltracker")
-DIALOG = {"x", "t", "c", "n", "d"}
+DIALOG = {"x", "t", "c", "n", "d", "p", "w"}
 
 
 def user_for_chat(chat_id) -> Optional[dict]:
@@ -80,7 +80,12 @@ async def handle_callback(cb: dict) -> None:
     await notify.telegram_call("answerCallbackQuery", {"callback_query_id": cb["id"]})
     await telegram_dialog.say(chat_id, text, buttons, message["message_id"])
     if event:
-        await notify.send_webhook(event, loan)
+        for item in loan if isinstance(loan, list) else [loan]:
+            await notify.send_webhook(event, item)
+    if data.startswith("return:"):
+        await waiting.announce([loan["tool_id"]])
+    elif data.startswith("fixed:"):
+        await waiting.announce([loan["id"]])
 
 
 def run_loan_action(data: str, user_id: Optional[int]) -> tuple[str, list, str, dict]:
@@ -88,7 +93,20 @@ def run_loan_action(data: str, user_id: Optional[int]) -> tuple[str, list, str, 
     action, *args = data.split(":")
     e = html.escape
     try:
+        if action == "cancel" and "," in args[0]:  # ein ganzes Set auf einmal
+            with get_db(write=True) as conn:
+                done = [loans.cancel(conn, int(i)) for i in args[0].split(",")]
+            return (f"{len(done)} Werkzeuge für {e(done[0]['contact_name'])} storniert.", [], "loan_canceled", done)
         loan_id = int(args[0])
+        if action == "fixed":
+            with get_db(write=True) as conn:
+                tool = defects.fix(conn, loan_id)
+            return f"✅ <b>{e(tool['name'])}</b> ist repariert und wieder verleihbar.", [], "", tool
+        if action == "unpass":
+            with get_db(write=True) as conn:
+                loan = loans.undo_pass_on(conn, loan_id)
+            return (f"Rückgängig gemacht: <b>{e(loan['tool_name'])}</b> ist wieder bei {e(loan['contact_name'])}.",
+                    notify.loan_buttons(loan["id"]), "loan_created", loan)
         if action == "handed":
             with get_db(write=True) as conn:
                 item = borrowed.give_back(conn, loan_id)

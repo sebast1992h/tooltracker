@@ -9,13 +9,14 @@ from fastapi import Request
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import config, dates
+from . import config, dates, supplies
 from .db import get_settings
 
 templates = Jinja2Templates(directory=str(config.APP_DIR / "templates"))
 templates.env.filters["datum"] = dates.spoken
 templates.env.filters["seit"] = dates.since
 templates.env.filters["tage"] = dates.days_text
+templates.env.filters["menge"] = supplies.amount
 
 FLASH = "tt_flash"
 

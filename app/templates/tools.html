@@ -3,6 +3,7 @@
 {% block content %}
 {% set archive = filters.status == 'archived' %}
 <div class="page-head"><h1>{{ 'Archiv' if archive else 'Bestand' }}</h1>{% if not archive %}<a class="btn" href="/tools/new">Anlegen</a>{% endif %}</div>
+{% if not archive %}{{ ui.subnav('/tools') }}{% endif %}
 <form class="filters" method="get" action="/tools" data-autosubmit>
   {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
   <select name="place" aria-label="Lagerort"><option value="">Alle Lagerorte</option>
@@ -11,12 +12,11 @@
   <select name="category" aria-label="Kategorie"><option value="">Alle Kategorien</option>
     {% for c in categories %}<option{% if c == filters.category %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
   <select name="status" aria-label="Status">
-    {% for value, label in [('', 'Jeder Status'), ('available', 'Verfügbar'), ('loaned', 'Verliehen'), ('archived', 'Archiv')] %}<option value="{{ value }}"{% if value == filters.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    {% for value, label in [('', 'Jeder Status'), ('available', 'Verfügbar'), ('loaned', 'Verliehen'), ('defect', 'Defekt'), ('archived', 'Archiv')] %}<option value="{{ value }}"{% if value == filters.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
   <noscript><button class="btn btn-quiet">Filtern</button></noscript>
 </form>
 <div class="result">
   <p class="grow">{% if keep %}{{ tools|length }} von {{ total }}{% if filters.q %} für „{{ filters.q }}“{% endif %}. <a href="/tools">Alle zeigen</a>{% else %}{{ total }} Werkzeuge{% endif %}</p>
-  <p><a href="/locations">Lagerorte</a></p>
   <p><a href="/tools?{{ keep }}&amp;view={{ 'list' if view == 'table' else 'table' }}">{{ 'Als Liste' if view == 'table' else 'Als Tabelle' }}</a></p>
 </div>
 {% if tools and view == 'table' %}
@@ -27,7 +27,7 @@
   <tbody>{% for t in tools %}<tr>
     <td class="tick-cell"><input type="checkbox" name="ids" value="{{ t.id }}" aria-label="{{ t.name }} auswählen"></td>
     <td><a href="/tools/{{ t.id }}">{{ t.name }}</a></td><td>{{ t.path }}</td><td>{{ t.category }}</td>
-    <td>{% if t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}</span>{% elif t.loan %}<span class="status status-planned">Reserviert</span>{% elif not archive %}Verfügbar{% endif %}</td>
+    <td>{% if t.defect %}<span class="status status-overdue">Defekt</span>{% elif t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}</span>{% elif t.loan %}<span class="status status-planned">Reserviert</span>{% elif not archive %}Verfügbar{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
 {% if not archive %}
@@ -35,6 +35,7 @@
   <legend><span data-count>Ausgewählte</span> bearbeiten</legend>
   <div class="bulk-item"><label for="bulk-place">Neuer Lagerort</label>{{ ui.path_input('bulk-place', 'location', '', paths) }}<button class="btn" name="action" value="move">Verschieben</button></div>
   <div class="bulk-item"><label for="bulk-category">Neue Kategorie</label><input id="bulk-category" name="category" list="bulk-categories" autocomplete="off"><datalist id="bulk-categories">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist><button class="btn" name="action" value="category">Zuordnen</button></div>
+  <div class="bulk-item"><label for="bulk-set">Als Set speichern</label><input id="bulk-set" name="set_name" autocomplete="off" placeholder="Name des Sets"><button class="btn" name="action" value="set">Speichern</button></div>
   <div class="actions"><button class="btn btn-quiet" formaction="/loans/new" formmethod="get">Verleihen</button><button class="btn btn-quiet" formaction="/labels" formmethod="get">QR-Etiketten</button><button class="btn btn-quiet" name="action" value="archive">Ins Archiv</button></div>
 </fieldset>
 {% endif %}

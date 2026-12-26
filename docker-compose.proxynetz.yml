@@ -1,0 +1,14 @@
+# Zusatz für den vServer, wenn dort schon ein Reverse Proxy in Docker läuft.
+# Hängt ToolTracker in dessen Netz. Der Proxy leitet dann auf http://tooltracker:8000.
+# In der .env:
+#   COMPOSE_FILE=docker-compose.vserver.yml:docker-compose.proxynetz.yml
+#   COMPOSE_PROFILES=
+#   PROXY_NETWORK=name_des_netzes
+services:
+  tooltracker:
+    networks: [default, proxy]
+
+networks:
+  proxy:
+    external: true
+    name: "${PROXY_NETWORK:?Bitte PROXY_NETWORK in .env eintragen}"

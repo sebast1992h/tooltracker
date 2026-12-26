@@ -2,7 +2,7 @@
 import segno
 from fastapi import APIRouter, Request
 
-from .. import locations
+from .. import locations, supplies
 from ..db import get_db
 from ..web import base_url, go, page
 
@@ -21,8 +21,18 @@ def scan_location(location_id: int):
     return go(f"/locations/{location_id}")
 
 
+@router.get("/s/{set_id:int}")
+def scan_set(set_id: int):
+    return go(f"/sets/{set_id}")
+
+
+@router.get("/v/{item_id:int}")
+def scan_supply(item_id: int):
+    return go(f"/supplies/{item_id}")
+
+
 @router.get("/labels")
-def labels(request: Request, places: str = "", inside: int = 0, skip: int = 0):
+def labels(request: Request, places: str = "", inside: int = 0, skip: int = 0, set: int = 0, supply: str = ""):
     ids = [int(i) for i in request.query_params.getlist("ids") if i.isdigit()]
     base = base_url(request)
     items = []
@@ -43,10 +53,16 @@ def labels(request: Request, places: str = "", inside: int = 0, skip: int = 0):
             tool = conn.execute("SELECT * FROM tools WHERE id = ?", (i,)).fetchone()
             if tool:
                 items.append({"title": tool["name"], "sub": paths.get(tool["location_id"], ""), "url": f"{base}/t/{i}"})
+        row = conn.execute("SELECT * FROM toolsets WHERE id = ?", (set,)).fetchone()
+        if row:
+            items.append({"title": row["name"], "sub": "Set", "url": f"{base}/s/{set}"})
+        for material in supplies.all_items(conn):
+            if supply == "all" or supply == str(material["id"]):
+                items.append({"title": material["name"], "sub": material["path"], "url": f"{base}/v/{material['id']}"})
     for item in items:
         item["qr"] = segno.make(item["url"], error="m", micro=False).svg_data_uri(border=0, scale=4)
     skip = max(0, min(PER_SHEET - 1, skip))
     cells = [None] * skip + items
     sheets = [cells[i:i + PER_SHEET] for i in range(0, len(cells), PER_SHEET)] if items else []
     return page(request, "labels.html", sheets=sheets, count=len(items), base=base, skip=skip,
-                params=[(k, v) for k, v in request.query_params.multi_items() if k in ("ids", "places", "inside")])
+                params=[(k, v) for k, v in request.query_params.multi_items() if k in ("ids", "places", "inside", "set", "supply")])

@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}{{ set.name }} – ToolTracker{% endblock %}
+{% block content %}
+<p class="muted"><a href="/sets">Sets</a></p>
+<h1>{{ set.name }}</h1>
+{% if set.notes %}<p class="note">{{ set.notes }}</p>{% endif %}
+{% if set.blocked %}<p class="hint">Gerade nicht da: {% for t in set.blocked %}{{ t.name }} ({{ 'bei ' + t.loan.contact_name if t.away else 'defekt' }}){% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+<div class="actions gap">{% if set.ready %}<a class="btn" href="/loans/new?set={{ set.id }}&amp;next={{ path|urlencode }}">{{ 'Rest verleihen' if set.blocked else 'Set verleihen' }}</a>{% endif %}
+<a class="btn btn-quiet" href="/labels?set={{ set.id }}">QR-Etikett</a></div>
+<h2>{{ set.tools|length }} Werkzeug{{ '' if set.tools|length == 1 else 'e' }}</h2>
+{% if set.tools %}<ul class="rows">{% for t in set.tools %}<li>{{ ui.thumb(t.photo_filename, t.away) }}<span class="grow"><a href="/tools/{{ t.id }}">{{ t.name }}</a><br><span class="muted">{{ t.path or 'Ohne Lagerort' }}</span></span>
+<form method="post" action="/sets/{{ set.id }}/remove"><input type="hidden" name="tool_id" value="{{ t.id }}"><button class="icon-btn" type="submit" aria-label="{{ t.name }} aus dem Set nehmen">{{ ui.icon('close') }}</button></form></li>{% endfor %}</ul>
+{% else %}<p class="muted">Noch leer.</p>{% endif %}
+<form method="post" action="/sets/{{ set.id }}/add" class="form narrow-left"><div class="bulk-item"><label for="add">Werkzeug hinzufügen</label>
+<input id="add" name="add" list="pick" autocomplete="off" required placeholder="Name eintippen" data-enter><button class="btn" type="submit">Hinzufügen</button></div>
+<datalist id="pick">{% for t in pick %}<option value="{{ t.name }}">{{ t.path }}</option>{% endfor %}</datalist></form>
+<h2>Set bearbeiten</h2>
+<form method="post" action="/sets/{{ set.id }}" class="form narrow-left">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" required maxlength="80" value="{{ set.name }}"></div>
+  <div class="field"><label for="notes">Notiz</label><input id="notes" name="notes" value="{{ set.notes }}"></div>
+  <button class="btn" type="submit">Speichern</button></form>
+<div class="danger-zone">{{ ui.post('/sets/%d/delete'|format(set.id), 'Set auflösen', 'btn btn-danger', 'Set auflösen? Die Werkzeuge bleiben im Bestand.') }}</div>
+{% endblock %}

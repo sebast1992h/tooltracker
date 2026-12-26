@@ -4,6 +4,7 @@
 <div class="narrow">
 <h1>{{ 'Verleih ändern' if loan else 'Verleihen' }}</h1>
 {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
 <form method="post" action="{{ '/loans/%d'|format(loan.id) if loan else '/loans' }}" class="form">
   <button class="sr-only" type="submit" tabindex="-1" aria-hidden="true">Speichern</button>{# Enter speichert, statt ein Werkzeug zu entfernen #}
   <input type="hidden" name="next" value="{{ next }}">
@@ -22,10 +23,10 @@
   </ul>
   {% if not loan %}
   <details class="field"{% if not tools %} open{% endif %}>
-    <summary>{{ 'Weiteres Werkzeug mitgeben' if tools else 'Welches Werkzeug?' }}</summary>
+    <summary>{{ 'Weiteres Werkzeug oder Set mitgeben' if tools else 'Welches Werkzeug oder Set?' }}</summary>
     <div class="bulk-item"><input name="add" list="pick" aria-label="Werkzeug" autocomplete="off" placeholder="Name eintippen" data-enter>
       <button class="btn btn-quiet" type="submit" formaction="/loans/form" formnovalidate>Hinzufügen</button></div>
-    <datalist id="pick">{% for t in pick %}<option value="{{ t.name }}">{{ t.path }}</option>{% endfor %}</datalist>
+    <datalist id="pick">{% for s in sets %}<option value="{{ s.name }}">Set mit {{ s.ready|length }} Werkzeugen</option>{% endfor %}{% for t in pick %}<option value="{{ t.name }}">{{ t.path }}</option>{% endfor %}</datalist>
   </details>
   {% endif %}
   <div class="field">

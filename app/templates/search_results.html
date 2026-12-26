@@ -1,8 +1,10 @@
 {% import 'ui.html' as ui with context %}
-{% if tools or contacts or places or borrowed %}
+{% if tools or contacts or places or borrowed or sets or supplies %}
 <ul>
   {% for t in tools %}<li><a href="/tools/{{ t.id }}">{{ ui.thumb(t.photo_filename, t.away) }}<span class="grow"><b>{{ t.name }}</b><br>
-    {% if t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</span>{% else %}{{ t.path or 'Ohne Lagerort' }}{% endif %}</span></a></li>{% endfor %}
+    {% if t.defect %}<span class="status status-overdue">Defekt</span>{% elif t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</span>{% else %}{{ t.path or 'Ohne Lagerort' }}{% endif %}</span></a></li>{% endfor %}
+  {% for s in sets %}<li><a href="/sets/{{ s.id }}">{{ ui.icon('set') }}<span class="grow"><b>{{ s.name }}</b><br>Set, {{ s.ready|length }} von {{ s.tools|length }} da</span></a></li>{% endfor %}
+  {% for s in supplies %}<li><a href="/supplies/{{ s.id }}">{{ ui.icon('box') }}<span class="grow"><b>{{ s.name }}</b><br>{{ s.amount }}{% if s.path %}, {{ s.path }}{% endif %}</span></a></li>{% endfor %}
   {% for b in borrowed %}<li><a href="/borrowed/{{ b.id }}/edit">{{ ui.thumb(b.photo_filename) }}<span class="grow"><b>{{ b.name }}</b><br>Geliehen von {{ b.contact_name }}{% if b.path %}, liegt hier: {{ b.path }}{% endif %}</span></a></li>{% endfor %}
   {% for p in places %}<li><a href="/locations/{{ p.id }}">{{ ui.icon('place') }}<span class="grow">{{ p.path }}</span></a></li>{% endfor %}
   {% for c in contacts %}<li><a href="/contacts/{{ c.id }}">{{ ui.icon('people') }}<span class="grow">{{ c.name }}</span></a></li>{% endfor %}

@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 
-from .. import borrowed, dates, loans, notify, phone, photos, search
+from .. import borrowed, dates, defects, loans, notify, phone, photos, search, toolsets, waiting
 from ..db import get_db
 from ..errors import RuleError
 from ..web import go, page, safe_path
@@ -17,11 +17,16 @@ def overview(request: Request):
         items = loans.open_loans(conn)
         tool_count = conn.execute("SELECT COUNT(*) FROM tools WHERE archived_at IS NULL").fetchone()[0]
         ours = borrowed.open_items(conn)
+        ready = waiting.ready(conn)
+        queued: dict[int, list[str]] = {}
+        for entry in waiting.entries(conn):
+            queued.setdefault(entry["tool_id"], []).append(entry["contact_name"])
     current = [l for l in items if l["state"] != "planned"]
     for loan in current:
+        loan["queue"] = queued.get(loan["tool_id"], [])
         loan["together"] = [o["tool_name"] for o in current
                             if loan["batch"] and o["batch"] == loan["batch"] and o["id"] != loan["id"]]
-    return page(request, "loans.html", tool_count=tool_count, current=current, borrowed=ours,
+    return page(request, "loans.html", tool_count=tool_count, current=current, borrowed=ours, ready=ready,
                 planned=sorted((l for l in items if l["state"] == "planned"), key=lambda l: l["start_date"]))
 
 
@@ -39,6 +44,7 @@ def _loan_form(request: Request, tool_ids: list[int], values: dict, status: int 
             tool["accessory_list"] = loans.lines(tool["accessories"])
             tool["busy"] = [] if loan else loans.find(conn, f"{loans.OPEN} AND l.tool_id = ?", (tool["id"],),
                                                       "l.start_date")
+        sets = [s for s in toolsets.all_sets(conn) if s["ready"]]
         recent = conn.execute("SELECT c.name FROM contacts c JOIN loans l ON l.contact_id = c.id "
                               "GROUP BY c.id ORDER BY MAX(l.id) DESC LIMIT 6").fetchall()
         contacts = conn.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE").fetchall()
@@ -46,20 +52,28 @@ def _loan_form(request: Request, tool_ids: list[int], values: dict, status: int 
                                 (loan["id"],)).fetchall() if loan else []
     return page(request, "loan_form.html", status, tools=chosen, loan=loan, values=values, contacts=contacts,
                 recent=[r["name"] for r in recent], pictures=pictures,
-                pick=[t for t in everything if t["id"] not in tool_ids and not t["away"]], **context)
+                pick=[t for t in everything if t["id"] not in tool_ids and t["usable"]], sets=sets, **context)
 
 
 @router.get("/loans/new")
-def new_loan(request: Request, tool: int = 0, contact: str = "", next: str = ""):
+def new_loan(request: Request, tool: int = 0, contact: str = "", next: str = "", set: int = 0):
     ids = _numbers([tool, *request.query_params.getlist("ids")])
     ids = [i for i in ids if i]
+    context = {}
     with get_db() as conn:
+        if set:
+            whole = toolsets.get(conn, set)
+            if not whole:
+                raise HTTPException(404)
+            ids += [t["id"] for t in whole["ready"] if t["id"] not in ids]
+            if whole["blocked"]:
+                context["hint"] = "Gerade nicht dabei: " + ", ".join(toolsets.why_blocked(t) for t in whole["blocked"])
         for i in ids:
             if not conn.execute("SELECT 1 FROM tools WHERE id = ? AND archived_at IS NULL", (i,)).fetchone():
                 raise HTTPException(404)
     return _loan_form(request, ids, {
         "contact_name": contact, "start": date.today().isoformat(),
-        "due": (date.today() + timedelta(days=14)).isoformat()}, next=safe_path(next))
+        "due": (date.today() + timedelta(days=14)).isoformat()}, next=safe_path(next), **context)
 
 
 def _values(form) -> dict:
@@ -77,14 +91,19 @@ async def change_selection(request: Request):
         ids = [i for i in ids if i != int(form["remove"])]
     elif form.get("add", "").strip():
         with get_db() as conn:
-            found = [t for t in search.tools(conn, form["add"]) if t["id"] not in ids and not t["away"]]
+            found = [t for t in search.tools(conn, form["add"]) if t["id"] not in ids and t["usable"]]
+            whole = toolsets.by_name(conn, form["add"])
         same = [t for t in found if t["name"].casefold() == form["add"].strip().casefold()]
-        if same or len(found) == 1:
+        if whole:
+            ids += [t["id"] for t in whole["ready"] if t["id"] not in ids]
+            if whole["blocked"]:
+                context["hint"] = "Gerade nicht dabei: " + ", ".join(toolsets.why_blocked(t) for t in whole["blocked"])
+        elif same or len(found) == 1:
             ids.append((same or found)[0]["id"])
         elif found:
             context["error"] = "Welches genau? " + ", ".join(t["name"] for t in found[:5])
         else:
-            context["error"] = f"„{form['add']}“ ist nicht im Bestand oder gerade verliehen."
+            context["error"] = f"„{form['add']}“ ist nicht im Bestand, verliehen oder defekt."
     return _loan_form(request, ids, _values(form), next=safe_path(form.get("next")), **context)
 
 
@@ -201,6 +220,17 @@ def return_page(request: Request, loan_id: int, together: int = 0, next: str = "
     return page(request, "return.html", items=items, next=safe_path(next))
 
 
+@router.get("/loans/return")
+def return_scanned(request: Request, next: str = ""):
+    """Mehrere Werkzeuge zurücknehmen, z. B. nach dem Scannen. Erwartet Werkzeug-IDs."""
+    wanted = _numbers(request.query_params.getlist("ids"))
+    with get_db() as conn:
+        items = [l for l in loans.open_loans(conn) if l["tool_id"] in wanted and l["state"] != "planned"]
+        for item in items:
+            item["before"] = []
+    return page(request, "return.html", items=items, next=safe_path(next))
+
+
 @router.post("/loans/{loan_id:int}/return")
 async def return_loan(request: Request, loan_id: int):
     form = await request.form()
@@ -226,6 +256,9 @@ async def _give_back(request: Request, form, ids: list[int]):
                 there = form.getlist(f"there_{i}")
                 missing = [a for a in before["accessory_list"] if a not in there]
             done.append(loans.give_back(conn, i, request.state.user["id"], missing))
+            damage = form.get(f"damage_{i}", "").strip()
+            if damage:
+                defects.report(conn, done[-1]["tool_id"], damage, "", request.state.user["id"])
             if pictures.get(i):
                 conn.execute("INSERT INTO loan_photos (loan_id, kind, filename) VALUES (?, 'in', ?)", (i, pictures[i]))
     for loan in done:
@@ -236,11 +269,68 @@ async def _give_back(request: Request, form, ids: list[int]):
         if first["tool_location"]:
             text += f" Gehört nach: {first['tool_location']}."
     else:
-        text = f"{len(done)} Werkzeuge sind zurück von {first['contact_name']}."
+        text = f"{len(done)} Werkzeuge sind zurück."
     missing = [a for loan in done for a in loans.lines(loan["missing"])]
     if missing:
         text += f" Es fehlt: {', '.join(missing)}."
+    text += await waiting.announce([loan["tool_id"] for loan in done])
     return go(safe_path(form.get("next")), text, undo="/loans/reopen?ids=" + ",".join(str(i) for i in ids))
+
+
+# --- Direkt weitergeben ------------------------------------------------------------------
+
+@router.get("/loans/{loan_id:int}/pass")
+def pass_page(request: Request, loan_id: int, next: str = "", contact: str = ""):
+    with get_db() as conn:
+        loan = loans.get(conn, loan_id)
+        if not loan:
+            raise HTTPException(404)
+        queue = waiting.entries(conn, loan["tool_id"])
+    first = contact or (queue[0]["contact_name"] if queue else "")
+    return _pass_form(request, loan, {"contact_name": first, "due": (date.today() + timedelta(days=14)).isoformat()},
+                      next=safe_path(next))
+
+
+def _pass_form(request: Request, loan: dict, values: dict, status: int = 200, **context):
+    with get_db() as conn:
+        contacts = conn.execute("SELECT name FROM contacts WHERE id != ? ORDER BY name COLLATE NOCASE",
+                                (loan["contact_id"],)).fetchall()
+        recent = [r["name"] for r in conn.execute(
+            "SELECT c.name FROM contacts c JOIN loans l ON l.contact_id = c.id WHERE c.id != ? "
+            "GROUP BY c.id ORDER BY MAX(l.id) DESC LIMIT 5", (loan["contact_id"],))]
+        queue = [w["contact_name"] for w in waiting.entries(conn, loan["tool_id"])]
+    return page(request, "pass.html", status, loan=loan, values=values, contacts=contacts,
+                recent=list(dict.fromkeys(queue + recent)), queue=queue, **context)
+
+
+@router.post("/loans/{loan_id:int}/pass")
+async def pass_on(request: Request, loan_id: int):
+    form = await request.form()
+    target = safe_path(form.get("next"))
+    with get_db() as conn:
+        loan = loans.get(conn, loan_id)
+    if not loan:
+        raise HTTPException(404)
+    missing = [a for a in loan["accessory_list"] if a not in form.getlist("there")]
+    try:
+        with get_db(write=True) as conn:
+            old, new = loans.pass_on(conn, loan_id, form.get("contact_name", ""), form.get("due_date", ""),
+                                     request.state.user["id"], missing, form.get("contact_info", ""))
+    except RuleError as exc:
+        return _pass_form(request, loan, {"contact_name": form.get("contact_name", ""), "due": form.get("due_date", "")},
+                          422, error=str(exc), next=target)
+    await notify.send_webhook("loan_returned", old)
+    await notify.send_webhook("loan_created", new)
+    return go(target, f"{new['tool_name']} ist jetzt bei {new['contact_name']} statt bei {old['contact_name']}.",
+              undo=f"/loans/{new['id']}/unpass")
+
+
+@router.post("/loans/{loan_id:int}/unpass")
+async def undo_pass_on(loan_id: int, next: str = Form("/")):
+    with get_db(write=True) as conn:
+        loan = loans.undo_pass_on(conn, loan_id)
+    await notify.send_webhook("loan_created", loan)
+    return go(safe_path(next), f"Rückgängig gemacht: {loan['tool_name']} ist wieder bei {loan['contact_name']}.")
 
 
 @router.post("/loans/cancel")

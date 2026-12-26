@@ -17,6 +17,18 @@
 <p>Verbinde deinen Chat, um Erinnerungen zu bekommen und per Nachricht zu verleihen.</p>
 <div class="actions gap">{{ ui.post('/account/telegram', 'Telegram verbinden') }}</div>
 {% else %}<p>Dafür fehlt noch der Token eures Telegram-Bots. Du hinterlegst ihn unter <a href="/settings">Mehr</a>.</p>{% endif %}
+<h2 id="kalender">Kalender-Abo</h2>
+{% if calendar_link %}
+<p>Dein persönlicher Link. Er wird nur jetzt angezeigt und zeigt Reservierungen und Rückgaben. Behalte ihn für dich: Wer ihn kennt, sieht die Termine.</p>
+<p><code class="code">{{ calendar_link }}</code></p>
+<div class="actions gap"><a class="btn" href="{{ calendar_link|replace('https://', 'webcal://')|replace('http://', 'webcal://') }}">Auf diesem Gerät abonnieren</a><button class="btn btn-quiet" type="button" data-copy="{{ calendar_link }}">Link kopieren</button></div>
+<p class="help">Google Kalender: am Computer unter „Weitere Kalender“, „Per URL“ einfügen. Google aktualisiert oft erst nach Stunden.</p>
+{% elif me.calendar_hash %}
+<p>Eingerichtet. Den Link kannst du nicht noch einmal ansehen, nur durch einen neuen ersetzen.</p>
+<div class="actions gap">{{ ui.post('/account/calendar', 'Neuen Link erzeugen', 'btn btn-quiet', 'Der bisherige Link gilt dann nicht mehr. Fortfahren?') }}{{ ui.post('/account/calendar/remove', 'Abo beenden', 'btn btn-danger') }}</div>
+{% else %}
+<p>Zeigt Reservierungen und Rückgaben im Kalender deines Handys. Änderungen kommen von selbst an.</p>
+<div class="actions gap">{{ ui.post('/account/calendar', 'Kalender-Link erzeugen') }}</div>{% endif %}
 <h2>Zweiter Faktor</h2>
 {% if me.totp_confirmed %}
 <p>Eingerichtet. {{ codes_left }} Notfallcode{{ '' if codes_left == 1 else 's' }} übrig.</p>

@@ -9,6 +9,7 @@
   {% for x in day.entries[:4] %}<a class="entry entry-{{ x.state }}" href="{{ x.url }}" title="{{ x.title }}, {{ x.who }}"><span>{{ x.title }}</span></a>{% endfor %}
   {% if day.entries|length > 4 %}<span class="muted more">+{{ day.entries|length - 4 }}</span>{% endif %}
 </td>{% endfor %}</tr>{% endfor %}</tbody></table>
+<p class="gap"><a href="/account#kalender">Im eigenen Kalender anzeigen</a></p>
 <h2>In diesem Monat</h2>
 {% if listed %}<ul class="rows">{% for x in listed %}<li><span class="dot entry-{{ x.state }}"></span><a class="cover grow" href="{{ x.url }}">{{ x.title }}<br><span class="muted">{{ x.who }}, {{ x.from|datum }} bis {{ x.to|datum }}</span></a>
 <span class="muted">{{ {'planned': 'Reserviert', 'overdue': 'Überfällig', 'returned': 'Zurück', 'borrowed': 'Geliehen'}.get(x.state, 'Verliehen') }}</span></li>{% endfor %}</ul>

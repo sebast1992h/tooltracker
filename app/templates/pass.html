@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Weitergeben – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ loan.tool_name }} weitergeben</h1>
+<p>Gerade bei {{ loan.contact_name }}. Der Verleih endet dort heute und beginnt bei der nächsten Person.</p>
+{% if queue %}<p class="hint">Auf der Warteliste: {{ queue|join(', ') }}</p>{% endif %}
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/loans/{{ loan.id }}/pass" class="form">
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="field"><label for="contact_name">An wen?</label>
+    {% if recent %}<div class="chips" data-fill="contact_name">{% for name in recent %}<button type="button" class="chip" data-value="{{ name }}">{{ name }}</button>{% endfor %}</div>{% endif %}
+    <input id="contact_name" name="contact_name" list="contacts" required autocomplete="off" value="{{ values.contact_name or '' }}" placeholder="Name wählen oder neu eintippen">
+    <datalist id="contacts">{% for c in contacts %}<option value="{{ c.name }}"></option>{% endfor %}</datalist></div>
+  <div class="field"><label for="due_date">Bis wann?</label>
+    <input type="hidden" id="from" value="{{ today }}">
+    <div class="chips" data-due="due_date" data-from="from">{% for days, label in [(2, '2 Tage'), (7, '1 Woche'), (14, '2 Wochen'), (30, '1 Monat')] %}<button type="button" class="chip" data-days="{{ days }}">{{ label }}</button>{% endfor %}</div>
+    <input id="due_date" type="date" name="due_date" required value="{{ values.due }}"></div>
+  {% if loan.accessory_list %}<fieldset class="field plain"><legend>Welches Zubehör geht mit?</legend>
+    {% for a in loan.accessory_list %}<label class="check"><input type="checkbox" name="there" value="{{ a }}" checked> {{ a }}</label>{% endfor %}
+    <p class="help">Was du abwählst, gilt bei {{ loan.contact_name }} als fehlend.</p></fieldset>{% endif %}
+  <div class="actions"><button class="btn btn-big" type="submit">Weitergeben</button><a class="btn btn-quiet" href="{{ next }}">Abbrechen</a></div>
+</form>
+</div>
+{% endblock %}
