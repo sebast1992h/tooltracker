@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Mehr – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>Mehr</h1>
+<ul class="rows">
+  <li><a class="cover grow" href="/locations">Lagerorte</a></li>
+  <li><a class="cover grow" href="/import">Bestand aus CSV einlesen</a></li>
+  <li><a class="cover grow" href="/export.csv">Bestand als CSV herunterladen</a></li>
+  <li><a class="cover grow" href="/tools?status=archived">Archiv</a><span class="muted">{{ archived }}</span></li>
+</ul>
+<h2>Benachrichtigungen</h2>
+<form method="post" action="/settings" class="form">
+  <div class="field"><label for="reminder_time">Uhrzeit der Erinnerungen</label>
+    <input id="reminder_time" type="time" name="reminder_time" required value="{{ reminder_time }}"></div>
+  <div class="field"><label for="telegram_bot_token">Telegram-Bot-Token</label>
+    <input id="telegram_bot_token" type="password" name="telegram_bot_token" autocomplete="off" placeholder="{{ 'Hinterlegt, endet auf ' + token_hint if token_hint else 'Von @BotFather' }}">
+    {% if token_hint %}<p class="help">Leer lassen, um den hinterlegten Token zu behalten.</p>
+    <label class="check"><input type="checkbox" name="remove_token" value="true"> Token entfernen</label>{% endif %}</div>
+  <div class="field"><label for="telegram_chat_id">Telegram-Chat-ID</label>
+    <input id="telegram_chat_id" name="telegram_chat_id" value="{{ cfg.telegram_chat_id }}" inputmode="numeric" autocomplete="off"></div>
+  <div class="field"><label for="webhook_url">Webhook-Adresse</label>
+    <input id="webhook_url" type="url" name="webhook_url" value="{{ cfg.webhook_url }}" placeholder="https://"></div>
+  <button class="btn" type="submit">Einstellungen speichern</button>
+</form>
+<h3>Verbindung testen</h3>
+<div class="actions" data-tests>
+  <button class="btn btn-quiet" type="button" data-test="/settings/test-telegram">Telegram</button>
+  <button class="btn btn-quiet" type="button" data-test="/settings/test-webhook">Webhook</button>
+  <button class="btn btn-quiet" type="button" data-test="/reminders/test">Fällige jetzt senden</button>
+</div>
+<p id="test-result" role="status" class="help">Getestet wird mit den gespeicherten Einstellungen.</p>
+<h2>Sicherung</h2>
+<p>{% if backup %}Letzte Sicherung der Datenbank: {{ backup.date|datum }}. {{ backup.count }} Tage sind vorhanden.{% else %}Es gibt noch keine Sicherung.{% endif %}</p>
+<p class="help">Gesichert wird jede Nacht nach <code>data/backups</code>. Für den Ernstfall brauchst du eine Kopie auf einem anderen Gerät.</p>
+<a class="btn btn-quiet" href="/backup.zip">Alles als ZIP herunterladen</a>
+</div>
+{% endblock %}

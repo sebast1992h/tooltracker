@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Lagerorte – ToolTracker{% endblock %}
+{% block content %}
+<h1>Lagerorte</h1>
+{% if places %}
+<ul class="rows">
+  {% for p in places %}<li class="depth-{{ [p.depth, 5]|min }}"><a class="cover grow" href="/locations/{{ p.id }}">{{ p.name }}</a><span class="muted">{{ p.total or 'leer' }}</span></li>{% endfor %}
+  {% if homeless %}<li><a class="cover grow" href="/tools?place=none">Ohne Lagerort</a><span class="muted">{{ homeless }}</span></li>{% endif %}
+</ul>
+{% else %}<div class="empty"><p>Noch keine Lagerorte. Beginne mit dem Raum, dann Regale und Kisten darin.</p></div>{% endif %}
+<h2>Neuer Lagerort</h2>
+<form method="post" action="/locations" class="form narrow-left">
+  <div class="field"><label for="path">Ort</label>{{ ui.path_input('path', 'path', '', paths) }}
+  <p class="help">Mit „>“ legst du mehrere Ebenen auf einmal an.</p></div>
+  <button class="btn" type="submit">Anlegen</button>
+</form>
+{% endblock %}

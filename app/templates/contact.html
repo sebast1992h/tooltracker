@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}{{ contact.name }} – ToolTracker{% endblock %}
+{% block content %}
+<h1>{{ contact.name }}</h1>
+{% if contact.info %}<p>{{ contact.info }}</p>{% endif %}
+<h2>Hat gerade</h2>
+{% if open_loans %}<ul class="loans">{% for l in open_loans %}{{ ui.loan_card(l, 'tool') }}{% endfor %}</ul>
+{% else %}<p class="muted">Nichts von dir.</p>{% endif %}
+<h2>Früher geliehen</h2>
+{% if history %}{{ ui.history(history, 'tool') }}{% else %}<p class="muted">Bisher nichts.</p>{% endif %}
+<h2>Kontakt bearbeiten</h2>
+<form method="post" action="/contacts/{{ contact.id }}" class="form inline-form">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" required value="{{ contact.name }}"></div>
+  <div class="field"><label for="info">Telefon oder Hinweis</label><input id="info" name="info" value="{{ contact.info }}"></div>
+  <button class="btn" type="submit">Speichern</button>
+</form>
+{% if not open_loans and not history %}<div class="danger-zone">{{ ui.post('/contacts/%d/delete'|format(contact.id), 'Kontakt löschen', 'btn btn-danger', 'Kontakt löschen?') }}</div>{% endif %}
+{% endblock %}

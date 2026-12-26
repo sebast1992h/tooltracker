@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Bestand – ToolTracker{% endblock %}
+{% block content %}
+{% set archive = filters.status == 'archived' %}
+<div class="page-head"><h1>{{ 'Archiv' if archive else 'Bestand' }}</h1>{% if not archive %}<a class="btn" href="/tools/new">Anlegen</a>{% endif %}</div>
+<form class="filters" method="get" action="/tools" data-autosubmit>
+  {% if filters.q %}<input type="hidden" name="q" value="{{ filters.q }}">{% endif %}
+  <select name="place" aria-label="Lagerort"><option value="">Alle Lagerorte</option>
+    {% for p in places %}<option value="{{ p.id }}"{% if p.id|string == filters.place %} selected{% endif %}>{{ '\u00a0\u00a0\u00a0' * p.depth }}{{ p.name }} ({{ p.total }})</option>{% endfor %}
+    <option value="none"{% if filters.place == 'none' %} selected{% endif %}>Ohne Lagerort</option></select>
+  <select name="category" aria-label="Kategorie"><option value="">Alle Kategorien</option>
+    {% for c in categories %}<option{% if c == filters.category %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+  <select name="status" aria-label="Status">
+    {% for value, label in [('', 'Jeder Status'), ('available', 'Verfügbar'), ('loaned', 'Verliehen'), ('archived', 'Archiv')] %}<option value="{{ value }}"{% if value == filters.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+  <noscript><button class="btn btn-quiet">Filtern</button></noscript>
+</form>
+<div class="result">
+  <p class="grow">{% if keep %}{{ tools|length }} von {{ total }}{% if filters.q %} für „{{ filters.q }}“{% endif %}. <a href="/tools">Alle zeigen</a>{% else %}{{ total }} Werkzeuge{% endif %}</p>
+  <p><a href="/locations">Lagerorte</a></p>
+  <p><a href="/tools?{{ keep }}&amp;view={{ 'list' if view == 'table' else 'table' }}">{{ 'Als Liste' if view == 'table' else 'Als Tabelle' }}</a></p>
+</div>
+{% if tools and view == 'table' %}
+{% macro head(key, label) %}<th{% if sort.lstrip('-') == key %} aria-sort="{{ 'descending' if sort[0] == '-' else 'ascending' }}"{% endif %}><a href="/tools?{{ keep }}&amp;sort={{ '-' + key if sort == key else key }}">{{ label }}</a></th>{% endmacro %}
+<form method="post" action="/tools/bulk" id="bulk" data-bulk>
+<div class="table-wrap"><table>
+  <thead><tr><th class="tick-cell"><input type="checkbox" data-all aria-label="Alle auswählen"></th>{{ head('name', 'Name') }}{{ head('place', 'Lagerort') }}{{ head('category', 'Kategorie') }}{{ head('status', 'Status') }}</tr></thead>
+  <tbody>{% for t in tools %}<tr>
+    <td class="tick-cell"><input type="checkbox" name="ids" value="{{ t.id }}" aria-label="{{ t.name }} auswählen"></td>
+    <td><a href="/tools/{{ t.id }}">{{ t.name }}</a></td><td>{{ t.path }}</td><td>{{ t.category }}</td>
+    <td>{% if t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}</span>{% elif t.loan %}<span class="status status-planned">Reserviert</span>{% elif not archive %}Verfügbar{% endif %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% if not archive %}
+<fieldset class="bulk" data-bulk-bar>
+  <legend><span data-count>Ausgewählte</span> bearbeiten</legend>
+  <div class="bulk-item"><label for="bulk-place">Neuer Lagerort</label>{{ ui.path_input('bulk-place', 'location', '', paths) }}<button class="btn" name="action" value="move">Verschieben</button></div>
+  <div class="bulk-item"><label for="bulk-category">Neue Kategorie</label><input id="bulk-category" name="category" list="bulk-categories" autocomplete="off"><datalist id="bulk-categories">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist><button class="btn" name="action" value="category">Zuordnen</button></div>
+  <div class="actions">{% block bulk_extra %}{% endblock %}<button class="btn btn-quiet" name="action" value="archive">Ins Archiv</button></div>
+</fieldset>
+{% endif %}
+</form>
+{% elif tools %}
+<ul class="tools">{% for t in tools %}{{ ui.tool_row(t) }}{% endfor %}</ul>
+{% elif total %}
+<div class="empty"><p>Kein Werkzeug passt dazu.</p><div class="actions center"><a class="btn" href="/tools">Alle zeigen</a>
+{% if filters.q %}<a class="btn btn-quiet" href="/tools/new?name={{ filters.q|urlencode }}">„{{ filters.q }}“ anlegen</a>{% endif %}</div></div>
+{% elif archive %}
+<div class="empty"><p>Das Archiv ist leer.</p></div>
+{% else %}
+<div class="empty"><p>Noch kein Werkzeug angelegt. Mit einer Serie erfasst du viele hintereinander: Foto, Name, weiter.</p>
+<div class="actions center"><a class="btn" href="/tools/new?series=1">Serie starten</a><a class="btn btn-quiet" href="/import">CSV einlesen</a></div></div>
+{% endif %}
+{% endblock %}
