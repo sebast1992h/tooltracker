@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, Form, HTTPException, Request
 
-from .. import dates, loans, notify
+from .. import dates, loans, notify, phone
 from ..db import get_db
 from ..errors import RuleError
 from ..web import go, page, safe_path
@@ -56,7 +56,8 @@ async def create_loan(
         if not due_date and reminder_days.isdigit():  # ältere Aufrufe mit Frist in Tagen
             due_date = (dates.parse(start_date) + timedelta(days=int(reminder_days))).isoformat()
         with get_db(write=True) as conn:
-            loan = loans.create(conn, tool_id, contact_name, start_date, due_date, contact_info, notes)
+            loan = loans.create(conn, tool_id, contact_name, start_date, due_date, contact_info, notes,
+                                request.state.user["id"])
     except (RuleError, ValueError) as exc:
         message = str(exc) if isinstance(exc, RuleError) else "Das Datum ist ungültig."
         with get_db() as conn:
@@ -107,9 +108,9 @@ def save_loan(
 
 
 @router.post("/loans/{loan_id:int}/return")
-async def return_loan(loan_id: int, next: str = Form("/")):
+async def return_loan(request: Request, loan_id: int, next: str = Form("/")):
     with get_db(write=True) as conn:
-        loan = loans.give_back(conn, loan_id)
+        loan = loans.give_back(conn, loan_id, request.state.user["id"])
     await notify.send_webhook("loan_returned", loan)
     place = f" Gehört nach: {loan['tool_location']}." if loan["tool_location"] else ""
     return go(safe_path(next), f"{loan['tool_name']} ist zurück von {loan['contact_name']}.{place}",
@@ -138,3 +139,20 @@ def extend_loan(loan_id: int, days: int = Form(7, ge=1, le=365), next: str = For
     with get_db(write=True) as conn:
         loan = loans.extend(conn, loan_id, days)
     return go(safe_path(next), f"{loan['tool_name']} verlängert bis {dates.spoken(loan['due_date'])}.")
+
+
+@router.get("/loans/{loan_id:int}/ask")
+def ask_for_return(request: Request, loan_id: int, next: str = ""):
+    """Freundliche Nachricht an die Person, die das Werkzeug hat."""
+    with get_db() as conn:
+        loan = loans.get(conn, loan_id)
+    if not loan:
+        raise HTTPException(404)
+    if loan["days_until_due"] < 0:
+        middle = f"brauchst du „{loan['tool_name']}“ noch? Ich könnte es wieder gebrauchen."
+    else:
+        middle = (f"denkst du an „{loan['tool_name']}“? Ausgemacht war der {dates.spoken(loan['due_date'])}. "
+                  "Sag einfach Bescheid, falls du es länger brauchst.")
+    text = f"Hallo {loan['contact_name']}, {middle} Viele Grüße, {request.state.user['name']}"
+    return page(request, "ask.html", loan=loan, text=text, next=safe_path(next),
+                number=phone.international(loan["contact_phone"]))

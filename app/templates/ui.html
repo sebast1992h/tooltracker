@@ -46,7 +46,7 @@
     {{ post('/loans/%d/return'|format(loan.id), 'Zurück', 'btn') }}
     {{ post('/loans/%d/extend'|format(loan.id), '+7 Tage', 'btn btn-quiet', hidden={'days': 7}) }}
   {% endif %}
-  <a class="btn btn-quiet" href="/loans/{{ loan.id }}/edit?next={{ path|urlencode }}">Ändern</a>
+  {% if loan.state != 'planned' %}<a class="btn btn-quiet" href="/loans/{{ loan.id }}/ask?next={{ path|urlencode }}">Nachfragen</a>{% endif %}
 </div>
 {%- endmacro %}
 
@@ -63,6 +63,7 @@
         {%- else %}{{ loan.start_date|seit }}{% endif -%}
       </p>
     </div>
+    <a class="edit" href="/loans/{{ loan.id }}/edit?next={{ path|urlencode }}" aria-label="Verleih von {{ loan.tool_name }} ändern">Ändern</a>
   </div>
   {% if loan.state == 'planned' %}<p class="status status-planned">{{ loan.status_label }}</p>
   {% else %}{{ rule(loan) }}
@@ -99,7 +100,7 @@
       {%- else %}<a href="/tools/{{ l.tool_id }}">{{ l.tool_name }}</a>{% endif %}
       {%- if l.notes %}<span class="muted"> ({{ l.notes }})</span>{% endif %}</span>
     <span class="muted">{% if l.state == 'canceled' %}{{ l.start_date|datum }}, storniert
-      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}</span>
+      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}{% if l.created_by_name %}, von {{ l.created_by_name }}{% endif %}</span>
   </li>
   {% endfor %}
 </ul>

@@ -8,6 +8,7 @@
   {% if homeless %}<li><a class="cover grow" href="/tools?place=none">Ohne Lagerort</a><span class="muted">{{ homeless }}</span></li>{% endif %}
 </ul>
 {% else %}<div class="empty"><p>Noch keine Lagerorte. Beginne mit dem Raum, dann Regale und Kisten darin.</p></div>{% endif %}
+{% if places %}<p class="gap"><a class="btn btn-quiet" href="/labels?places=all">QR-Etiketten für alle Orte</a></p>{% endif %}
 <h2>Neuer Lagerort</h2>
 <form method="post" action="/locations" class="form narrow-left">
   <div class="field"><label for="path">Ort</label>{{ ui.path_input('path', 'path', '', paths) }}

@@ -153,7 +153,7 @@ def test_reminder_is_only_ticked_off_when_delivered(client, add_tool, lend, tele
     setup_telegram()
     telegram.fail = True
     assert asyncio.run(reminders.check_reminders())["failed"] == 1
-    assert conn.execute("SELECT last_reminded_date FROM loans").fetchone()[0] is None
+    assert conn.execute("SELECT last_reminder_key FROM loans").fetchone()[0] == ""
     telegram.fail = False
     assert asyncio.run(reminders.check_reminders())["sent"] == 1
     assert "A &lt; B &amp; C" in telegram.texts()[-1]
@@ -163,7 +163,7 @@ def test_reminder_is_only_ticked_off_when_delivered(client, add_tool, lend, tele
 def press(data, chat=42):
     asyncio.run(telegram_bot.handle_callback({
         "id": "1", "data": data, "from": {"id": chat},
-        "message": {"message_id": 5, "chat": {"id": chat}, "text": "Alt"}}))
+        "message": {"message_id": 5, "chat": {"id": chat}}}))
 
 
 def test_telegram_return_sends_webhook(add_tool, lend, conn, client, monkeypatch):

@@ -21,6 +21,7 @@
       {% else %}
         <a class="btn" href="/loans/new?tool={{ tool.id }}&amp;next={{ path|urlencode }}">{{ 'Reservieren' if current else 'Verleihen' }}</a>
         <a class="btn btn-quiet" href="/tools/{{ tool.id }}/edit">Bearbeiten</a>
+        <a class="btn btn-quiet" href="/labels?ids={{ tool.id }}">QR-Etikett</a>
       {% endif %}
     </div>
   </div>

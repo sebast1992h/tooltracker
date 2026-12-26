@@ -10,6 +10,9 @@ BACKUP_DIR = DATA_DIR / "backups"
 DB_PATH = DATA_DIR / "tools.db"
 
 TELEGRAM_API = os.getenv("TELEGRAM_API_BASE", "https://api.telegram.org").rstrip("/")
+PUBLIC_URL = os.getenv("PUBLIC_URL", "").strip().rstrip("/")
+REQUIRE_2FA = os.getenv("REQUIRE_2FA", "true").strip().lower() not in ("0", "false", "nein", "no")
+COUNTRY_CODE = os.getenv("COUNTRY_CODE", "49").strip().lstrip("+")
 MAX_UPLOAD_BYTES = 30 * 1024 * 1024
 KEEP_BACKUPS = 14
 

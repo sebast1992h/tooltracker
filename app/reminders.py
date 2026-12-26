@@ -15,6 +15,10 @@ MAX_RETRIES = 6
 
 def reminder_text(loan: dict) -> str:
     e = html.escape
+    if loan.get("reminder") == "start":
+        return (f"📦 Heute übergeben: <b>{e(loan['tool_name'])}</b> an <b>{e(loan['contact_name'])}</b>, "
+                f"bis {dates.spoken(loan['due_date'])}."
+                + (f"\nLiegt hier: {e(loan['tool_location'])}" if loan["tool_location"] else ""))
     text = (
         f"🔧 <b>{e(loan['tool_name'])}</b> ist {dates.since(loan['start_date'])} "
         f"bei <b>{e(loan['contact_name'])}</b>.\n{loan['status_label']} ({dates.spoken(loan['due_date'])})."
@@ -24,16 +28,62 @@ def reminder_text(loan: dict) -> str:
     return text
 
 
+def number(cfg: dict, key: str, default: int) -> int:
+    value = cfg.get(key, "")
+    return int(value) if value.isdigit() else default
+
+
+def reminder_key(loan: dict, lead: int, repeat: int) -> str:
+    """Welche Erinnerung ist heute dran? Leer = keine.
+
+    Der Schlüssel wird nach der Zustellung gespeichert. Fällt ein Tag aus, holt der nächste Lauf
+    sie nach. Ändert sich das Datum, beginnt die Reihe von vorn.
+    """
+    if loan["state"] == "planned":
+        return ""
+    left = loan["days_until_due"]
+    if left <= 0:
+        return f"due:{loan['due_date']}:{-left // repeat}"
+    if left <= lead and loan["days_elapsed"] > 0:
+        return f"soon:{loan['due_date']}"
+    if loan["days_elapsed"] == 0 and loan["created_at"] and loan["created_at"][:10] < loan["start_date"]:
+        return f"start:{loan['start_date']}"
+    return ""
+
+
+def recipients(loan: dict) -> list[str]:
+    """Wer verliehen hat, bekommt die Erinnerung. Sonst alle, die erreichbar sind."""
+    with get_db() as conn:
+        linked = {r["id"]: r["telegram_chat_id"] for r in conn.execute(
+            "SELECT id, telegram_chat_id FROM users WHERE telegram_chat_id IS NOT NULL AND disabled_at IS NULL")}
+    shared = get_settings()["telegram_chat_id"]
+    if loan.get("created_by") in linked:
+        return [linked[loan["created_by"]]]
+    return [shared] if shared else list(linked.values())
+
+
+async def send_reminder(loan: dict) -> tuple[bool, str]:
+    results = [await notify.send_telegram(reminder_text(loan), notify.loan_buttons(loan["id"]), chat)
+               for chat in recipients(loan)]
+    return next((r for r in results if r[0]), results[0])
+
+
 async def check_reminders(force: bool = False) -> dict:
-    """Erinnert an fällige Verleihe. Abgehakt wird nur, was wirklich ankam."""
+    """Erinnert vor, an und nach der Fälligkeit. Abgehakt wird nur, was wirklich ankam.
+
+    force schickt alles Fällige sofort, auch wenn es heute schon dran war.
+    """
     cfg = get_settings()
-    use_telegram = bool(cfg["telegram_bot_token"] and cfg["telegram_chat_id"])
+    lead, repeat = number(cfg, "reminder_lead_days", 2), max(1, number(cfg, "reminder_repeat_days", 7))
     use_webhook = bool(cfg["webhook_url"])
     today = date.today().isoformat()
+    due = []
     with get_db() as conn:
-        due = [l for l in loans.open_loans(conn)
-               if l["state"] != "planned" and l["days_until_due"] <= 0
-               and (force or l["last_reminded_date"] != today)]
+        for loan in loans.open_loans(conn):
+            key = reminder_key(loan, lead, repeat)
+            if (key and key != loan["last_reminder_key"]) if not force else key.startswith("due:"):
+                due.append({**loan, "reminder": key.partition(":")[0], "new_key": key})
+    use_telegram = bool(cfg["telegram_bot_token"]) and any(recipients(l) for l in due)
     result = {"due": len(due), "sent": 0, "failed": 0, "errors": []}
     if due and not (use_telegram or use_webhook):
         result["errors"].append("Weder Telegram noch Webhook ist eingerichtet.")
@@ -43,14 +93,16 @@ async def check_reminders(force: bool = False) -> dict:
     for loan in due:
         outcomes = []
         if use_telegram:
-            outcomes.append(await notify.send_telegram(reminder_text(loan), notify.loan_buttons(loan["id"])))
+            outcomes.append(await send_reminder(loan) if recipients(loan)
+                            else (False, "Für einen Verleih ist kein Telegram-Chat verbunden."))
         # Webhook erst nach erfolgreichem Telegram, sonst käme er bei jedem neuen Versuch doppelt.
         if use_webhook and (not outcomes or outcomes[0][0]):
-            outcomes.append(await notify.send_webhook("reminder_due", loan))
+            outcomes.append(await notify.send_webhook("reminder_due", {k: v for k, v in loan.items() if k != "new_key"}))
         if outcomes[0][0]:
             result["sent"] += 1
             with get_db(write=True) as conn:
-                conn.execute("UPDATE loans SET last_reminded_date = ? WHERE id = ?", (today, loan["id"]))
+                conn.execute("UPDATE loans SET last_reminded_date = ?, last_reminder_key = ? WHERE id = ?",
+                             (today, loan["new_key"], loan["id"]))
         else:
             result["failed"] += 1
         for ok, message in outcomes:

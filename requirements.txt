@@ -6,3 +6,4 @@ httpx==0.28.1
 apscheduler==3.11.0
 pillow==11.1.0
 pillow-heif==0.21.0
+segno==1.6.1

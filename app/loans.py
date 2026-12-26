@@ -1,9 +1,10 @@
 """Verleih-Regeln. Web und Telegram benutzen dieselben Funktionen."""
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import dates, locations
+from .phone import split_phone
 from .errors import RuleError
 
 OPEN = "l.returned_at IS NULL AND l.canceled_at IS NULL"
@@ -11,10 +12,14 @@ OPEN = "l.returned_at IS NULL AND l.canceled_at IS NULL"
 SELECT = """
     SELECT l.*, t.name AS tool_name, t.category AS tool_category,
            t.location_id AS tool_location_id, t.photo_filename AS tool_photo,
-           c.name AS contact_name, c.info AS contact_info
+           c.name AS contact_name, c.phone AS contact_phone,
+           COALESCE(NULLIF(c.info, ''), c.phone) AS contact_info,
+           uc.name AS created_by_name, ur.name AS returned_by_name
     FROM loans l
     JOIN tools t ON t.id = l.tool_id
     JOIN contacts c ON c.id = l.contact_id
+    LEFT JOIN users uc ON uc.id = l.created_by
+    LEFT JOIN users ur ON ur.id = l.returned_by
 """
 
 
@@ -94,18 +99,18 @@ def contact_id_for(conn, name: str, info: str = "") -> int:
     name = " ".join(name.split())
     if not name:
         raise RuleError("Bitte gib an, wer das Werkzeug bekommt.")
-    for row in conn.execute("SELECT id, name FROM contacts"):
+    phone, info = split_phone(info)
+    for row in conn.execute("SELECT id, name FROM contacts").fetchall():
         if row["name"].casefold() == name.casefold():
-            if info.strip():
-                conn.execute("UPDATE contacts SET info = ? WHERE id = ?", (info.strip(), row["id"]))
+            for column, value in (("phone", phone), ("info", info)):
+                if value:
+                    conn.execute(f"UPDATE contacts SET {column} = ? WHERE id = ?", (value, row["id"]))
             return row["id"]
-    return conn.execute(
-        "INSERT INTO contacts (name, info) VALUES (?, ?)", (name, info.strip())
-    ).lastrowid
+    return conn.execute("INSERT INTO contacts (name, phone, info) VALUES (?, ?, ?)", (name, phone, info)).lastrowid
 
 
 def create(conn, tool_id: int, contact_name: str, start, due,
-           contact_info: str = "", notes: str = "") -> dict:
+           contact_info: str = "", notes: str = "", user_id: Optional[int] = None) -> dict:
     start, due = _parse_range(start, due)
     tool = conn.execute("SELECT * FROM tools WHERE id = ?", (tool_id,)).fetchone()
     if not tool or tool["archived_at"]:
@@ -113,9 +118,10 @@ def create(conn, tool_id: int, contact_name: str, start, due,
     check_free(conn, tool_id, start, due)
     contact_id = contact_id_for(conn, contact_name, contact_info)
     loan_id = conn.execute(
-        "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
-        (tool_id, contact_id, start.isoformat(), due.isoformat(), (due - start).days, notes.strip()),
+        "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes, created_at, created_by) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (tool_id, contact_id, start.isoformat(), due.isoformat(), (due - start).days, notes.strip(),
+         datetime.now().isoformat(timespec="seconds"), user_id),
     ).lastrowid
     return get(conn, loan_id)
 
@@ -142,11 +148,12 @@ def _require_open(conn, loan_id: int) -> dict:
     return loan
 
 
-def give_back(conn, loan_id: int) -> dict:
+def give_back(conn, loan_id: int, user_id: Optional[int] = None) -> dict:
     loan = _require_open(conn, loan_id)
     if loan["state"] == "planned":
         raise RuleError("Das Werkzeug wurde noch nicht übergeben. Storniere stattdessen die Reservierung.")
-    conn.execute("UPDATE loans SET returned_at = ? WHERE id = ?", (date.today().isoformat(), loan_id))
+    conn.execute("UPDATE loans SET returned_at = ?, returned_by = ? WHERE id = ?",
+                 (date.today().isoformat(), user_id, loan_id))
     return get(conn, loan_id)
 
 
@@ -163,7 +170,7 @@ def reopen(conn, loan_id: int) -> dict:
         raise RuleError("Diesen Verleih gibt es nicht mehr.")
     check_free(conn, loan["tool_id"], dates.parse(loan["start_date"]),
                max(dates.parse(loan["due_date"]), date.today()), ignore=loan_id)
-    conn.execute("UPDATE loans SET returned_at = NULL, canceled_at = NULL WHERE id = ?", (loan_id,))
+    conn.execute("UPDATE loans SET returned_at = NULL, returned_by = NULL, canceled_at = NULL WHERE id = ?", (loan_id,))
     return get(conn, loan_id)
 
 

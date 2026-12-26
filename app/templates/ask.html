@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Nachfragen – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>Bei {{ loan.contact_name }} nachfragen</h1>
+<div class="field"><label for="text">Nachricht</label><textarea id="text" rows="6" data-message>{{ text }}</textarea></div>
+<div class="actions">
+{% if number %}
+  <a class="btn" data-link="https://wa.me/{{ number }}?text=" href="https://wa.me/{{ number }}?text={{ text|urlencode }}" target="_blank" rel="noopener noreferrer">WhatsApp öffnen</a>
+  <a class="btn btn-quiet" data-link="sms:+{{ number }}?&amp;body=" href="sms:+{{ number }}?&amp;body={{ text|urlencode }}">SMS</a>
+  <a class="btn btn-quiet" href="tel:+{{ number }}">Anrufen</a>
+{% endif %}
+  <button class="btn btn-quiet" type="button" data-copy-from="text">Text kopieren</button>
+  <a class="btn btn-quiet" href="{{ next }}">Zurück</a>
+</div>
+{% if not number %}<p class="help">Für WhatsApp und SMS fehlt die Nummer. <a href="/contacts/{{ loan.contact_id }}">Nummer ergänzen</a></p>{% endif %}
+</div>
+{% endblock %}

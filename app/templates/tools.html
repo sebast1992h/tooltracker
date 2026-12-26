@@ -35,7 +35,7 @@
   <legend><span data-count>Ausgewählte</span> bearbeiten</legend>
   <div class="bulk-item"><label for="bulk-place">Neuer Lagerort</label>{{ ui.path_input('bulk-place', 'location', '', paths) }}<button class="btn" name="action" value="move">Verschieben</button></div>
   <div class="bulk-item"><label for="bulk-category">Neue Kategorie</label><input id="bulk-category" name="category" list="bulk-categories" autocomplete="off"><datalist id="bulk-categories">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist><button class="btn" name="action" value="category">Zuordnen</button></div>
-  <div class="actions">{% block bulk_extra %}{% endblock %}<button class="btn btn-quiet" name="action" value="archive">Ins Archiv</button></div>
+  <div class="actions"><button class="btn btn-quiet" formaction="/labels" formmethod="get">QR-Etiketten</button><button class="btn btn-quiet" name="action" value="archive">Ins Archiv</button></div>
 </fieldset>
 {% endif %}
 </form>

@@ -1,11 +1,12 @@
 """Einstellungen, Tests, Sicherung und die Schnittstelle für andere Systeme."""
+import secrets
 from datetime import date
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
-from .. import backup, loans, notify, reminders
+from .. import auth, backup, config, loans, notify, reminders
 from ..db import get_db, get_settings, save_settings
 from ..errors import RuleError
 from ..web import go, page
@@ -13,20 +14,40 @@ from ..web import go, page
 router = APIRouter()
 
 
-@router.get("/settings")
-def settings_page(request: Request):
+def _settings_page(request: Request, **context):
     cfg = get_settings()
     token = cfg.pop("telegram_bot_token")
     with get_db() as conn:
         archived = conn.execute("SELECT COUNT(*) FROM tools WHERE archived_at IS NOT NULL").fetchone()[0]
     return page(request, "settings.html", cfg=cfg, token_hint=token[-4:] if token else "",
-                reminder_time="%02d:%02d" % reminders.reminder_time(), backup=backup.latest(), archived=archived)
+                reminder_time="%02d:%02d" % reminders.reminder_time(), backup=backup.latest(), archived=archived,
+                public_url_env=config.PUBLIC_URL, has_key=bool(cfg.get("api_key_hash")), **context)
+
+
+@router.get("/settings")
+def settings_page(request: Request):
+    return _settings_page(request)
+
+
+@router.post("/settings/api-key")
+def new_api_key(request: Request):
+    key = secrets.token_urlsafe(32)
+    save_settings({"api_key_hash": auth.digest(key)})
+    return _settings_page(request, api_key=key)
+
+
+@router.post("/settings/api-key/remove")
+def remove_api_key():
+    save_settings({"api_key_hash": ""})
+    return go("/settings", "Der Zugriffsschlüssel gilt nicht mehr.")
 
 
 @router.post("/settings")
 def store_settings(
     telegram_bot_token: str = Form(""), remove_token: bool = Form(False), telegram_chat_id: str = Form(""),
     webhook_url: str = Form(""), reminder_time: str = Form("18:00"),
+    reminder_lead_days: int = Form(2, ge=0, le=60), reminder_repeat_days: int = Form(7, ge=1, le=60),
+    public_url: str = Form(""),
 ):
     try:
         hour, minute = (int(part) for part in reminder_time.split(":")[:2])
@@ -36,7 +57,11 @@ def store_settings(
         raise RuleError("Die Uhrzeit ist ungültig.") from None
     if webhook_url.strip() and not webhook_url.strip().startswith(("http://", "https://")):
         raise RuleError("Die Webhook-Adresse muss mit http:// oder https:// beginnen.")
-    values = {"telegram_chat_id": telegram_chat_id.strip(), "webhook_url": webhook_url.strip(),
+    public_url = public_url.strip().rstrip("/")
+    if public_url and not public_url.startswith(("http://", "https://")):
+        raise RuleError("Die öffentliche Adresse muss mit http:// oder https:// beginnen.")
+    values = {"reminder_lead_days": str(reminder_lead_days), "reminder_repeat_days": str(reminder_repeat_days),
+              "public_url": public_url, "telegram_chat_id": telegram_chat_id.strip(), "webhook_url": webhook_url.strip(),
               "reminder_hour": str(hour), "reminder_minute": str(minute)}
     if remove_token:
         values["telegram_bot_token"] = ""

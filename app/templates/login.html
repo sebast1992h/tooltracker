@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Anmelden – ToolTracker{% endblock %}
+{% block content %}
+<div class="login">
+{% macro password(label, new=True) %}<div class="field"><label for="password">{{ label }}</label>
+  <input id="password" type="password" name="password" required autocomplete="{{ 'new-password' if new else 'current-password' }}"{% if new %} minlength="10"{% endif %}>
+  {% if new %}<p class="help">Mindestens 10 Zeichen. Gut sind vier zufällige Wörter.</p>{% endif %}</div>{% endmacro %}
+{% macro fail() %}{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}{% endmacro %}
+{% if mode == 'setup' %}
+  <h1>Erstes Konto anlegen</h1>{{ fail() }}
+  <p>Den Einrichtungscode findest du auf dem Server im Log:</p>
+  <p><code class="code">docker compose logs tooltracker | grep Einrichtungscode</code></p>
+  <form method="post" action="/setup" class="form">
+    <div class="field"><label for="code">Einrichtungscode</label><input id="code" name="code" required autocomplete="off" autocapitalize="none"></div>
+    <div class="field"><label for="name">Dein Name</label><input id="name" name="name" required autocomplete="username" value="{{ name or '' }}"></div>
+    {{ password('Passwort') }}
+    <button class="btn btn-big" type="submit">Konto anlegen</button>
+  </form>
+{% elif mode == 'login' %}
+  <h1>Anmelden</h1>{{ fail() }}
+  <form method="post" action="/login" class="form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="name">Name</label><input id="name" name="name" required autocomplete="username" autocapitalize="words" value="{{ name or '' }}"></div>
+    {{ password('Passwort', False) }}
+    <button class="btn btn-big" type="submit">Weiter</button>
+  </form>
+  <p class="help">Passwort vergessen? Jede andere Person mit Zugang kann dir unter „Mehr“ einen neuen Link geben.</p>
+{% elif mode == 'code' %}
+  <h1>Code eingeben</h1>{{ fail() }}
+  <form method="post" action="/login/code" class="form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="code">Code aus deiner Authenticator-App</label><input id="code" name="code" class="digits" required autofocus autocomplete="one-time-code" autocapitalize="none">
+      <p class="help">Handy nicht da? Gib einen deiner Notfallcodes ein.</p></div>
+    <button class="btn btn-big" type="submit">Anmelden</button>
+  </form>
+{% elif mode == 'enroll' %}
+  <h1>Zweiten Faktor einrichten</h1>{{ fail() }}
+  <p>Damit ein erratenes Passwort allein nicht reicht. Öffne deine Authenticator-App oder den Passwortmanager deines Handys und füge ToolTracker hinzu.</p>
+  <img class="qr" src="{{ qr }}" alt="QR-Code für die Authenticator-App" width="220" height="220">
+  <p><a href="{{ uri }}">Auf diesem Gerät hinzufügen</a></p>
+  <details><summary>Schlüssel von Hand eingeben</summary><p><code class="code">{{ secret }}</code></p></details>
+  <form method="post" action="/login/enroll" class="form">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="code">Sechsstelliger Code</label><input id="code" name="code" class="digits" required inputmode="numeric" autocomplete="one-time-code"></div>
+    <button class="btn btn-big" type="submit">Bestätigen</button>
+  </form>
+{% elif mode == 'codes' %}
+  <h1>Notfallcodes sichern</h1>
+  <p>Ohne dein Handy kommst du nur mit einem dieser Codes hinein. Jeder gilt einmal. Bewahre sie auf, zum Beispiel im Passwortmanager. Sie werden nicht noch einmal angezeigt.</p>
+  <ul class="codes">{% for c in codes %}<li><code>{{ c }}</code></li>{% endfor %}</ul>
+  <a class="btn btn-big" href="{{ next }}">Gesichert, weiter</a>
+{% elif mode == 'invite' %}
+  <h1>{% if fixed_name %}Neuer Zugang für {{ fixed_name }}{% else %}Willkommen bei ToolTracker{% endif %}</h1>{{ fail() }}
+  <form method="post" action="/invite/{{ token }}" class="form">
+    {% if fixed_name %}<input type="hidden" name="username" autocomplete="username" value="{{ fixed_name }}">
+    {% else %}<div class="field"><label for="name">Dein Name</label><input id="name" name="name" required autocomplete="username" value="{{ name or '' }}"></div>{% endif %}
+    {{ password('Neues Passwort') }}
+    <button class="btn btn-big" type="submit">Weiter</button>
+  </form>
+{% endif %}
+</div>
+{% endblock %}

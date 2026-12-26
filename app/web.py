@@ -10,6 +10,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import config, dates
+from .db import get_settings
 
 templates = Jinja2Templates(directory=str(config.APP_DIR / "templates"))
 templates.env.filters["datum"] = dates.spoken
@@ -27,7 +28,7 @@ def _asset_version() -> str:
 templates.env.globals["asset_version"] = _asset_version()
 
 
-def page(request: Request, name: str, status_code: int = 200, **context):
+def page(request: Request, template: str, status_code: int = 200, /, **context):
     """Seite rendern und die Rückmeldung der letzten Aktion einmalig anzeigen."""
     flash = None
     raw = request.cookies.get(FLASH)
@@ -38,11 +39,17 @@ def page(request: Request, name: str, status_code: int = 200, **context):
                 flash["undo"] = ""
         except (ValueError, AttributeError):
             flash = None
-    context.update(flash=flash, today=date.today().isoformat(), path=request.url.path)
-    response = templates.TemplateResponse(request, name, context, status_code=status_code)
+    context.update(flash=flash, today=date.today().isoformat(), path=request.url.path,
+                   user=getattr(request.state, "user", None))
+    response = templates.TemplateResponse(request, template, context, status_code=status_code)
     if raw:
         response.delete_cookie(FLASH)
     return response
+
+
+def base_url(request: Request) -> str:
+    """Öffentliche Adresse für Einladungen und QR-Codes."""
+    return get_settings().get("public_url") or config.PUBLIC_URL or str(request.base_url).rstrip("/")
 
 
 def safe_path(target: Optional[str], fallback: str = "/") -> str:
@@ -68,3 +75,18 @@ def is_photo(name: str) -> bool:
 
 
 templates.env.tests["photo"] = is_photo
+
+
+def device(user_agent: str) -> str:
+    """Grobe, lesbare Gerätebezeichnung."""
+    systems = [("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
+               ("Macintosh", "Mac"), ("Linux", "Linux")]
+    browsers = [("Edg", "Edge"), ("OPR", "Opera"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"),
+                ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")]
+    system = next((label for key, label in systems if key in user_agent), "Unbekanntes Gerät")
+    browser = next((label for key, label in browsers if key in user_agent), "")
+    return f"{system} mit {browser}" if browser else system
+
+
+templates.env.filters["geraet"] = device
+templates.env.filters["tage_dativ"] = lambda count: "1 Tag" if count == 1 else f"{count} Tagen"
