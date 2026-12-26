@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}CSV einlesen – ToolTracker{% endblock %}
+{% block content %}
+<h1>Bestand aus CSV einlesen</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if rows is none %}
+<p>Die erste Zeile enthält die Spaltennamen. Pflicht ist nur <b>Name</b>, möglich sind <b>Kategorie</b>, <b>Lagerort</b> und <b>Notiz</b>. Ebenen im Lagerort trennst du mit „>“, zum Beispiel „Garage > Regal B“.</p>
+<p class="help">Tipp: Lade den <a href="/export.csv">Bestand als CSV</a> herunter, ändere ihn in Excel und lies ihn wieder ein. Die Spalte ID ordnet die Zeilen zu.</p>
+<form method="post" action="/import" enctype="multipart/form-data" class="form narrow-left">
+  <div class="field"><label for="file">CSV-Datei</label><input id="file" type="file" name="file" accept=".csv,text/csv,text/plain" required></div>
+  <button class="btn" type="submit">Vorschau zeigen</button>
+</form>
+{% else %}
+<p><b>{{ counts.new }} neu</b>, {{ counts['update'] }} geändert, {{ counts.same }} schon vorhanden{% if counts.error %}, <span class="status-overdue">{{ counts.error }} fehlerhaft</span>{% endif %}. Noch ist nichts gespeichert.</p>
+<form method="post" action="/import/apply" class="form"><textarea name="text" hidden>{{ '\n' }}{{ text }}</textarea>
+  <div class="actions">{% if counts.new or counts['update'] %}<button class="btn" type="submit">{{ counts.new + counts['update'] }} Werkzeuge übernehmen</button>{% endif %}<a class="btn btn-quiet" href="/import">Andere Datei</a></div></form>
+<div class="table-wrap"><table><thead><tr><th>Zeile</th><th>Was passiert</th><th>Name</th><th>Lagerort</th><th>Kategorie</th><th>Notiz</th></tr></thead>
+<tbody>{% for r in rows[:300] %}<tr><td>{{ r.line }}</td><td>{{ {'new': 'Neu', 'update': 'Ändern', 'same': r.why, 'error': r.why}[r.action] }}</td><td>{{ r.name or '' }}</td><td>{{ r.location or '' }}</td><td>{{ r.category or '' }}</td><td>{{ r.notes or '' }}</td></tr>{% endfor %}</tbody></table></div>
+{% if rows|length > 300 %}<p class="help">Gezeigt werden die ersten 300 Zeilen.</p>{% endif %}
+{% endif %}
+{% endblock %}

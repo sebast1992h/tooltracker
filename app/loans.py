@@ -3,22 +3,19 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Optional
 
-from . import dates
+from . import dates, locations
+from .errors import RuleError
 
 OPEN = "l.returned_at IS NULL AND l.canceled_at IS NULL"
 
 SELECT = """
     SELECT l.*, t.name AS tool_name, t.category AS tool_category,
-           t.location AS tool_location, t.photo_filename AS tool_photo,
+           t.location_id AS tool_location_id, t.photo_filename AS tool_photo,
            c.name AS contact_name, c.info AS contact_info
     FROM loans l
     JOIN tools t ON t.id = l.tool_id
     JOIN contacts c ON c.id = l.contact_id
 """
-
-
-class RuleError(ValueError):
-    """Verständliche Meldung, die direkt angezeigt werden darf."""
 
 
 def enrich(row: sqlite3.Row) -> dict:
@@ -45,7 +42,11 @@ def enrich(row: sqlite3.Row) -> dict:
 
 
 def find(conn, where: str = "1=1", params=(), order: str = "l.due_date, l.id") -> list[dict]:
-    return [enrich(r) for r in conn.execute(f"{SELECT} WHERE {where} ORDER BY {order}", params)]
+    items = [enrich(r) for r in conn.execute(f"{SELECT} WHERE {where} ORDER BY {order}", params)]
+    paths = locations.paths(conn) if items else {}
+    for item in items:
+        item["tool_location"] = paths.get(item["tool_location_id"], "")
+    return items
 
 
 def get(conn, loan_id: int) -> Optional[dict]:

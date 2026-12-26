@@ -72,6 +72,25 @@
 </li>
 {%- endmacro %}
 
+{# Zeile im Bestand; wo = Text für den Ort #}
+{% macro tool_row(t, action=True) -%}
+<li class="tool">
+  {{ thumb(t.photo_filename, t.away) }}
+  <div class="grow">
+    <h3><a class="cover" href="/tools/{{ t.id }}">{{ t.name }}</a></h3>
+    {% if t.away %}<p class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</p>
+    {% else %}<p class="muted">{{ t.path or t.category or 'Ohne Lagerort' }}</p>
+    {% if t.loan %}<p class="status status-planned">{{ t.loan.status_label }}</p>{% endif %}{% endif %}
+  </div>
+  {% if action and not t.away and not t.archived_at %}<a class="btn btn-quiet above" href="/loans/new?tool={{ t.id }}&amp;next={{ path|urlencode }}" aria-label="{{ t.name }} verleihen">Verleihen</a>{% endif %}
+</li>
+{%- endmacro %}
+
+{% macro path_input(id, name, value, paths, placeholder='z. B. Garage > Regal B > Kiste 3') -%}
+<input id="{{ id }}" name="{{ name }}" list="{{ id }}-list" value="{{ value or '' }}" autocomplete="off" placeholder="{{ placeholder }}">
+<datalist id="{{ id }}-list">{% for p in paths %}<option value="{{ p }}"></option>{% endfor %}</datalist>
+{%- endmacro %}
+
 {% macro history(items, show) -%}
 <ul class="history">
   {% for l in items %}

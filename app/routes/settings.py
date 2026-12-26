@@ -7,7 +7,7 @@ from starlette.background import BackgroundTask
 
 from .. import backup, loans, notify, reminders
 from ..db import get_db, get_settings, save_settings
-from ..loans import RuleError
+from ..errors import RuleError
 from ..web import go, page
 
 router = APIRouter()

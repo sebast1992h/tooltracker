@@ -2,29 +2,32 @@
 {% block title %}{{ 'Bearbeiten' if tool else 'Werkzeug anlegen' }} – ToolTracker{% endblock %}
 {% block content %}
 <div class="narrow">
-<h1>{{ tool.name + ' bearbeiten' if tool else 'Werkzeug anlegen' }}</h1>
+<h1>{% if tool %}{{ tool.name }} bearbeiten{% elif series %}Serie: Werkzeug {{ series }}{% else %}Werkzeug anlegen{% endif %}</h1>
+{% if series %}<p>Foto, Name, weiter. Lagerort und Kategorie bleiben stehen.</p>
+{% elif not tool %}<p>Viele Werkzeuge auf einmal? <a href="/tools/new?series=1">Serie starten</a> oder <a href="/import">CSV einlesen</a>.</p>{% endif %}
 {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
 <form method="post" action="{{ '/tools/%d'|format(tool.id) if tool else '/tools' }}" enctype="multipart/form-data" class="form">
+  {% if series %}<input type="hidden" name="series" value="{{ series }}">{% endif %}
   <div class="field">
     <label for="photo">Foto</label>
     <div class="photo-field">
       <img class="preview" data-preview alt=""{% if tool and tool.photo_filename is photo %} src="/uploads/thumbs/{{ tool.photo_filename }}"{% else %} hidden{% endif %}>
-      <input id="photo" type="file" name="photo" accept="image/*" data-photo>
+      <input id="photo" type="file" name="photo" accept="image/*"{% if series %} capture="environment"{% endif %} data-photo>
     </div>
     {% if tool and tool.photo_filename %}<label class="check"><input type="checkbox" name="remove_photo" value="true"> Foto entfernen</label>{% endif %}
   </div>
   <div class="field"><label for="name">Name</label>
     <input id="name" name="name" required maxlength="120" value="{{ values.name or '' }}" placeholder="z. B. Bosch Bohrhammer GBH 2-28"></div>
   <div class="field"><label for="location">Lagerort</label>
-    <input id="location" name="location" list="locations" value="{{ values.location or '' }}" autocomplete="off" placeholder="z. B. Werkstatt Regal B">
-    <datalist id="locations">{% for l in locations %}<option value="{{ l }}"></option>{% endfor %}</datalist></div>
+    {{ ui.path_input('location', 'location', values.location, paths) }}
+    <p class="help">Neue Orte entstehen von selbst. Mit „>“ trennst du Raum, Regal und Kiste.</p></div>
   <div class="field"><label for="category">Kategorie</label>
     <input id="category" name="category" list="categories" value="{{ values.category or '' }}" autocomplete="off" placeholder="z. B. Garten">
     <datalist id="categories">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist></div>
   <div class="field"><label for="notes">Notiz</label>
     <textarea id="notes" name="notes" rows="3" placeholder="Zubehör, Zustand, Seriennummer">{{ values.notes or '' }}</textarea></div>
-  <div class="actions"><button class="btn btn-big" type="submit">{{ 'Änderungen speichern' if tool else 'Anlegen' }}</button>
-    <a class="btn btn-quiet" href="{{ '/tools/%d'|format(tool.id) if tool else '/tools' }}">Abbrechen</a></div>
+  <div class="actions"><button class="btn btn-big" type="submit">{{ 'Änderungen speichern' if tool else 'Speichern und weiter' if series else 'Anlegen' }}</button>
+    <a class="btn btn-quiet" href="{{ '/tools/%d'|format(tool.id) if tool else '/tools' }}">{{ 'Serie beenden' if series else 'Abbrechen' }}</a></div>
 </form>
 </div>
 {% endblock %}

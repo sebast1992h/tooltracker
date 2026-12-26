@@ -7,7 +7,7 @@ import pillow_heif
 from PIL import Image, ImageOps
 
 from . import config
-from .loans import RuleError
+from .errors import RuleError
 
 pillow_heif.register_heif_opener()
 Image.MAX_IMAGE_PIXELS = 80_000_000

@@ -61,7 +61,34 @@ def _m1_history(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX idx_loans_contact ON loans(contact_id)")
 
 
-MIGRATIONS = [_m1_history]
+def _m2_locations(conn: sqlite3.Connection) -> None:
+    """Lagerorte als Baum, einheitliche Schreibweise der Kategorien."""
+    conn.execute(
+        """CREATE TABLE locations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            parent_id INTEGER DEFAULT NULL REFERENCES locations(id) ON DELETE RESTRICT,
+            name TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT ''
+        )""")
+    conn.execute("ALTER TABLE tools ADD COLUMN location_id INTEGER DEFAULT NULL REFERENCES locations(id)")
+    # Die alte Textspalte `location` bleibt unverändert stehen, wird aber nicht mehr benutzt.
+    known: dict[str, int] = {}
+    for tool in conn.execute("SELECT id, location FROM tools WHERE TRIM(location) != '' ORDER BY id").fetchall():
+        name = " ".join(tool["location"].split())
+        key = name.casefold()
+        if key not in known:
+            known[key] = conn.execute("INSERT INTO locations (name) VALUES (?)", (name,)).lastrowid
+        conn.execute("UPDATE tools SET location_id = ? WHERE id = ?", (known[key], tool["id"]))
+
+    spellings: dict[str, str] = {}
+    for row in conn.execute(
+            "SELECT category, COUNT(*) FROM tools WHERE category != '' GROUP BY category ORDER BY 2 DESC, 1").fetchall():
+        spellings.setdefault(" ".join(row[0].split()).casefold(), " ".join(row[0].split()))
+        conn.execute("UPDATE tools SET category = ? WHERE category = ?",
+                     (spellings[" ".join(row[0].split()).casefold()], row[0]))
+
+
+MIGRATIONS = [_m1_history, _m2_locations]
 
 
 def connect() -> sqlite3.Connection:

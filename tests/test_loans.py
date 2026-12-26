@@ -198,7 +198,7 @@ def test_backup(client, add_tool):
 
 
 def test_all_pages_load(client, add_tool, lend):
-    tool = add_tool(category="Garten", location="Schuppen")
+    tool = add_tool(category="Garten", location="Schuppen > Regal")
     loan = lend(tool)
     lend(tool, "Anna", start=30, due=40)
     for url in ["/", "/tools", "/tools?q=thom", "/tools/new", f"/tools/{tool}", f"/tools/{tool}/edit", "/contacts",

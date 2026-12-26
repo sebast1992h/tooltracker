@@ -10,7 +10,7 @@
     <h1>{{ tool.name }}</h1>
     {% if tool.archived_at %}<p class="alert">Dieses Werkzeug liegt im Archiv.</p>{% endif %}
     <dl class="facts">
-      <div><dt>Lagerort</dt><dd>{{ tool.location or 'Nicht angegeben' }}</dd></div>
+      <div><dt>Lagerort</dt><dd>{% if tool.path %}<a href="/locations/{{ tool.location_id }}">{{ tool.path }}</a>{% else %}Nicht angegeben{% endif %}</dd></div>
       {% if tool.category %}<div><dt>Kategorie</dt><dd><a href="/tools?category={{ tool.category|urlencode }}">{{ tool.category }}</a></dd></div>{% endif %}
       {% if tool.notes %}<div><dt>Notiz</dt><dd class="pre">{{ tool.notes }}</dd></div>{% endif %}
     </dl>

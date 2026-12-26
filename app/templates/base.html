@@ -22,11 +22,12 @@
     <a class="brand" href="/">ToolTracker</a>
     <form class="search" action="/tools" method="get" role="search">
       {{ ui.icon('search') }}
-      <input type="search" name="q" value="{{ filters.q if filters is defined else '' }}" placeholder="Werkzeug, Ort oder Person" aria-label="Suchen" autocomplete="off">
+      <input type="search" name="q" value="{{ filters.q if filters is defined else '' }}" placeholder="Werkzeug, Ort oder Person" aria-label="Suchen" autocomplete="off" data-live>
+      <div class="results" data-results hidden></div>
     </form>
     <nav class="tabs" aria-label="Hauptmenü">
       {{ tab('/', 'loans', 'Verliehen', path == '/' or path.startswith('/loans')) }}
-      {{ tab('/tools', 'stock', 'Bestand', path.startswith('/tools')) }}
+      {{ tab('/tools', 'stock', 'Bestand', path.startswith('/tools') or path.startswith('/locations') or path == '/import') }}
       {{ tab('/contacts', 'people', 'Kontakte', path.startswith('/contacts')) }}
       {{ tab('/settings', 'more', 'Mehr', path.startswith('/settings')) }}
     </nav>

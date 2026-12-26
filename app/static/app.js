@@ -75,3 +75,48 @@ $$("[data-test]").forEach((button) => button.addEventListener("click", async () 
     out.textContent = data.message;
   } catch { out.textContent = "Der Server hat nicht geantwortet."; }
 }));
+
+// Sofortsuche: nur die Antwort auf die letzte Eingabe zählt
+$$("[data-live]").forEach((input) => {
+  const box = document.querySelector("[data-results]");
+  const original = input.value;
+  let timer, request = 0;
+  const hide = () => { box.hidden = true; };
+  const run = async () => {
+    const q = input.value.trim(), mine = ++request;
+    if (!q || q === original) { hide(); return; }
+    try {
+      const response = await fetch("/search?q=" + encodeURIComponent(q));
+      if (!response.ok || response.redirected || mine !== request) return;
+      box.innerHTML = await response.text();
+      box.hidden = false;
+    } catch { hide(); }
+  };
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 150); });
+  input.addEventListener("focus", () => { if (input.value !== original && box.innerHTML) box.hidden = false; });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") hide();
+    if (e.key === "ArrowDown" && !box.hidden) { e.preventDefault(); box.querySelector("a")?.focus(); }
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".search")) hide(); });
+});
+
+// Mehrfachauswahl in der Tabelle
+$$("[data-bulk]").forEach((form) => {
+  const bar = form.querySelector("[data-bulk-bar]"), all = form.querySelector("[data-all]");
+  const boxes = () => $$("input[name=ids]", form);
+  const update = () => {
+    const count = boxes().filter((b) => b.checked).length;
+    if (bar) { bar.hidden = !count; bar.querySelector("[data-count]").textContent = count + " Werkzeug" + (count === 1 ? "" : "e"); }
+    all.checked = count > 0 && count === boxes().length;
+    all.indeterminate = count > 0 && !all.checked;
+  };
+  all.addEventListener("change", () => { boxes().forEach((b) => { b.checked = all.checked; }); update(); });
+  form.addEventListener("change", (e) => { if (e.target.name === "ids") update(); });
+  form.addEventListener("keydown", (e) => {  // Enter löst den Knopf neben dem Feld aus, nicht den ersten
+    const item = e.key === "Enter" && e.target.closest(".bulk-item");
+    if (item) { e.preventDefault(); item.querySelector("button").click(); }
+  });
+  addEventListener("pageshow", update);
+  update();
+});

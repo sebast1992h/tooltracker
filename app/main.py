@@ -11,8 +11,8 @@ from starlette.exceptions import HTTPException
 
 from . import config, photos, reminders, telegram_bot
 from .db import get_db, init_db
-from .loans import RuleError
-from .routes import contacts, loans, settings, tools
+from .errors import RuleError
+from .routes import contacts, loans, locations, settings, tools
 from .web import page
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ToolTracker", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(config.APP_DIR / "static")), name="static")
-for module in (loans, tools, contacts, settings):
+for module in (loans, tools, locations, contacts, settings):
     app.include_router(module.router)
 
 

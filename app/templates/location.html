@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}{{ place.name }} – ToolTracker{% endblock %}
+{% block content %}
+{% if parent_path %}<p class="muted"><a href="/locations/{{ place.parent_id }}">{{ parent_path }}</a></p>{% endif %}
+<div class="page-head"><h1>{{ place.name }}</h1><a class="btn" href="/tools/new?location={{ full_path|urlencode }}&amp;series=1">Hier erfassen</a></div>
+{% if place.notes %}<p class="note">{{ place.notes }}</p>{% endif %}
+{% if children %}<ul class="rows gap">{% for c in children %}<li><a class="cover grow" href="/locations/{{ c.id }}">{{ c.name }}</a><span class="muted">{{ c.total or 'leer' }}</span></li>{% endfor %}</ul>{% endif %}
+<h2>{{ tools|length }} Werkzeug{{ '' if tools|length == 1 else 'e' }}</h2>
+{% if tools %}<ul class="tools">{% for t in tools %}{{ ui.tool_row(t) }}{% endfor %}</ul>{% else %}<p class="muted">Hier liegt noch nichts.</p>{% endif %}
+<h2>Lagerort bearbeiten</h2>
+<form method="post" action="/locations/{{ place.id }}" class="form narrow-left">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" required value="{{ place.name }}"></div>
+  <div class="field"><label for="parent">Liegt in</label>{{ ui.path_input('parent', 'parent', parent_path, paths, 'Leer lassen für oberste Ebene') }}
+    <p class="help">Der ganze Inhalt zieht mit um.</p></div>
+  <div class="field"><label for="notes">Notiz</label><input id="notes" name="notes" value="{{ place.notes }}"></div>
+  <button class="btn" type="submit">Speichern</button>
+</form>
+<div class="danger-zone">{{ ui.post('/locations/%d/delete'|format(place.id), 'Lagerort löschen', 'btn btn-danger', 'Lagerort löschen? Der Inhalt rutscht eine Ebene nach oben.') }}</div>
+{% endblock %}

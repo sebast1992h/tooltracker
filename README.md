@@ -5,6 +5,9 @@ Werkzeugbestand und Verleih für den eigenen Haushalt. Selbst gehostet mit FastA
 ## Was es kann
 
 - **Bestand:** Werkzeuge mit Foto, Lagerort, Kategorie und Notiz anlegen, bearbeiten und archivieren.
+- **Lagerorte:** Raum, Regal und Kiste als Baum. Eine Kiste zieht mit ihrem ganzen Inhalt um.
+- **Suche:** Findet Name, Ort, Kategorie und Person, auch mit Tippfehlern, und sagt gleich, wo etwas ist.
+- **Viele Werkzeuge:** Serienerfassung mit der Handykamera, CSV-Import mit Vorschau, Tabelle mit Mehrfachauswahl.
 - **Verleih:** Sofort verleihen oder für später reservieren. Überschneidungen werden abgelehnt.
 - **Historie:** Je Werkzeug und je Kontakt, wer was wann hatte.
 - **Erinnerungen:** Per Telegram mit Knöpfen für Rückgabe und Verlängerung, dazu optional ein Webhook.
@@ -74,6 +77,19 @@ Alternativ kannst du in Telegram `@userinfobot` oder `@getidsbot` starten – be
 3. Gruppen-IDs beginnen in der Regel mit einem Minuszeichen, z. B. `-1001234567890`.
 
 > **Hinweis:** Falls du die Buttons in Telegram nutzen möchtest, starte den Bot einmal aktiv mit `/start`, damit Telegram Interaktionen mit dem Bot sauber zulässt.
+
+## Lagerorte ordnen
+
+Mit `>` trennst du Ebenen, zum Beispiel `Garage > Regal B > Kiste 3`. Fehlende Teile entstehen von selbst.
+Nach einem Update aus der ersten Version stehen alle bisherigen Lagerorte auf der obersten Ebene. Aus
+„Werkstatt Regal B“ machst du einen Unterort, indem du ihn unter **Lagerorte** öffnest, in „Regal B“
+umbenennst und bei „Liegt in“ die Werkstatt einträgst.
+
+## Bestand als CSV
+
+Unter **Mehr** lässt sich der Bestand herunterladen, in Excel ändern und wieder einlesen. Die Spalte `ID`
+ordnet Zeilen vorhandenen Werkzeugen zu. Zeilen ohne ID werden neu angelegt, außer Name und Lagerort gibt
+es schon. Vor dem Speichern siehst du eine Vorschau.
 
 ## Webhook
 

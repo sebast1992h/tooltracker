@@ -3,7 +3,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 
 from .. import loans
 from ..db import get_db
-from ..loans import RuleError
+from ..errors import RuleError
 from ..web import go, page
 
 router = APIRouter()

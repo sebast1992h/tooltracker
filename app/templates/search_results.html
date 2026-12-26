@@ -1,0 +1,10 @@
+{% import 'ui.html' as ui with context %}
+{% if tools or contacts or places %}
+<ul>
+  {% for t in tools %}<li><a href="/tools/{{ t.id }}">{{ ui.thumb(t.photo_filename, t.away) }}<span class="grow"><b>{{ t.name }}</b><br>
+    {% if t.away %}<span class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</span>{% else %}{{ t.path or 'Ohne Lagerort' }}{% endif %}</span></a></li>{% endfor %}
+  {% for p in places %}<li><a href="/locations/{{ p.id }}">{{ ui.icon('place') }}<span class="grow">{{ p.path }}</span></a></li>{% endfor %}
+  {% for c in contacts %}<li><a href="/contacts/{{ c.id }}">{{ ui.icon('people') }}<span class="grow">{{ c.name }}</span></a></li>{% endfor %}
+</ul>
+{% if more %}<p><a href="/tools?q={{ q|urlencode }}">{{ more }} weitere Treffer</a></p>{% endif %}
+{% else %}<p>Nichts gefunden. <a href="/tools/new?name={{ q|urlencode }}">„{{ q }}“ anlegen</a></p>{% endif %}
