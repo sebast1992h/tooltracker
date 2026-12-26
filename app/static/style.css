@@ -107,6 +107,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--paint); padding: .6rem
 .rows li { position: relative; display: flex; align-items: center; gap: 1rem; min-height: 3.25rem; padding: .5rem .9rem; border-bottom: 1px solid var(--line); font-weight: 500; }
 .rows .muted { font-weight: 400; }
 .history li { display: flex; flex-wrap: wrap; gap: .1rem 1rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
+.history .grow { flex: 1 1 100%; }
 .filters { display: flex; gap: .5rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .filters select { flex: 1 1 8rem; width: auto; min-width: 0; }
 .result { margin-bottom: .75rem; }
@@ -156,6 +157,7 @@ summary { cursor: pointer; font-weight: 600; color: var(--paint); padding: .6rem
   .inline-form { grid-template-columns: 1fr 1fr auto; align-items: end; }
   .inline-form .btn { margin-bottom: 1.25rem; }
   .history li { flex-wrap: nowrap; }
+  .history .grow { flex: 1 1 0; }
   .toast { bottom: 1.5rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -253,3 +255,6 @@ td a { color: inherit; font-weight: 600; }
   .month .entry { height: auto; font-size: .85rem; font-weight: 500; color: var(--on); padding: .1rem .35rem; }
   .month .entry span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+.hint .code { margin: .5rem 0; }
+.hint .btn { background: var(--surface); }
+.help + .btn, .form + .btn { margin-top: .75rem; }

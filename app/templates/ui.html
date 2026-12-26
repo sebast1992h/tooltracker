@@ -59,8 +59,8 @@
       <h3>{% if show == 'contact' %}<a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a>
         {%- else %}<a href="/tools/{{ loan.tool_id }}">{{ loan.tool_name }}</a>{% endif %}</h3>
       <p class="muted">
-        {%- if show == 'both' %}{{ 'für' if loan.state == 'planned' else 'bei' }} <a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a>{% if loan.state != 'planned' %}, {% endif %}{% endif -%}
-        {%- if loan.state == 'planned' %} {{ loan.start_date|datum }} bis {{ loan.due_date|datum }}
+        {%- if show == 'both' %}{{ 'für' if loan.state == 'planned' else 'bei' }} <a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a>{{ ', ' }}{% endif -%}
+        {%- if loan.state == 'planned' %}{{ loan.start_date|datum }} bis {{ loan.due_date|datum }}
         {%- else %}{{ loan.start_date|seit }}{% endif -%}
       </p>
     </div>

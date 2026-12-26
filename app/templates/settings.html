@@ -51,7 +51,7 @@
 <div class="actions gap">{{ ui.post('/settings/api-key', 'Neuen Schlüssel erzeugen' if has_key else 'Schlüssel erzeugen', 'btn btn-quiet', 'Der bisherige Schlüssel gilt dann nicht mehr. Fortfahren?' if has_key else '') }}
 {% if has_key %}{{ ui.post('/settings/api-key/remove', 'Schlüssel entfernen', 'btn btn-danger') }}{% endif %}</div>
 <h2>Sicherung</h2>
-<p>{% if backup %}Letzte Sicherung der Datenbank: {{ backup.date|datum }}. {{ backup.count }} Tage sind vorhanden.{% else %}Es gibt noch keine Sicherung.{% endif %}</p>
+<p>{% if backup %}Letzte Sicherung der Datenbank: {{ backup.date|datum }}. {{ '1 Kopie ist' if backup.count == 1 else backup.count ~ ' Kopien sind' }} vorhanden.{% else %}Es gibt noch keine Sicherung.{% endif %}</p>
 <p class="help">Gesichert wird jede Nacht nach <code>data/backups</code>. Für den Ernstfall brauchst du eine Kopie auf einem anderen Gerät.</p>
 <a class="btn btn-quiet" href="/backup.zip">Alles als ZIP herunterladen</a>
 </div>
