@@ -87,7 +87,7 @@ async def test_webhook():
 
 @router.post("/reminders/test")
 async def run_reminders():
-    result = await reminders.check_reminders(force=True)
+    result = await reminders.check_all(force=True)
     if not result["due"]:
         message = "Gerade ist nichts fällig."
     elif result["failed"]:

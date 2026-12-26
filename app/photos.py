@@ -1,4 +1,5 @@
 """Fotos prüfen, verkleinern und ohne Metadaten (auch ohne GPS-Ort) speichern."""
+import asyncio
 import io
 import uuid
 from pathlib import Path
@@ -10,13 +11,16 @@ from . import config
 from .errors import RuleError
 
 pillow_heif.register_heif_opener()
-Image.MAX_IMAGE_PIXELS = 80_000_000
+MAX_PIXELS = 60_000_000  # reicht für 48-Megapixel-Handys
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 SERVED = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
           ".webp": "image/webp", ".gif": "image/gif"}
 
 
 def _load(source) -> Image.Image:
     img = Image.open(source)
+    if img.width * img.height > MAX_PIXELS:  # vor dem Entpacken prüfen
+        raise ValueError("zu viele Bildpunkte")
     img = ImageOps.exif_transpose(img)
     if img.mode in ("RGBA", "LA", "P"):
         img = img.convert("RGBA")
@@ -35,10 +39,15 @@ async def store(upload) -> str:
         return ""
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise RuleError("Das Foto ist zu groß. Erlaubt sind 30 MB.")
+    return await asyncio.to_thread(_save, data)
+
+
+def _save(data: bytes) -> str:
     try:
         img = _load(io.BytesIO(data))
     except Exception:
-        raise RuleError("Diese Datei ist kein lesbares Foto. Erlaubt sind JPG, PNG, WebP und HEIC.") from None
+        raise RuleError("Diese Datei ist kein lesbares Foto. Erlaubt sind JPG, PNG, WebP und HEIC "
+                        "bis 60 Megapixel.") from None
     img.thumbnail((1600, 1600))
     name = f"{uuid.uuid4().hex}.jpg"
     img.save(config.UPLOAD_DIR / name, "JPEG", quality=84)

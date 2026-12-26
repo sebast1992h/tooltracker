@@ -4,9 +4,12 @@
 <h1>{{ contact.name }}</h1>
 {% if contact.phone %}<p><a href="tel:{{ contact.phone|replace(' ', '') }}">{{ contact.phone }}</a></p>{% endif %}
 {% if contact.info %}<p>{{ contact.info }}</p>{% endif %}
+<div class="actions gap"><a class="btn" href="/loans/new?contact={{ contact.name|urlencode }}&amp;next={{ path|urlencode }}">Etwas verleihen</a>
+<a class="btn btn-quiet" href="/borrowed/new?contact={{ contact.name|urlencode }}">Etwas leihen</a></div>
 <h2>Hat gerade</h2>
 {% if open_loans %}<ul class="loans">{% for l in open_loans %}{{ ui.loan_card(l, 'tool') }}{% endfor %}</ul>
 {% else %}<p class="muted">Nichts von dir.</p>{% endif %}
+{% set mine = borrowed|rejectattr('returned_at')|list %}{% if mine %}<h2>Hast du geliehen</h2><ul class="loans">{% for item in mine %}{{ ui.borrowed_card(item) }}{% endfor %}</ul>{% endif %}
 <h2>Früher geliehen</h2>
 {% if history %}{{ ui.history(history, 'tool') }}{% else %}<p class="muted">Bisher nichts.</p>{% endif %}
 <h2>Kontakt bearbeiten</h2>
@@ -16,5 +19,5 @@
   <div class="field"><label for="info">Hinweis</label><input id="info" name="info" value="{{ contact.info }}"></div>
   <button class="btn" type="submit">Speichern</button>
 </form>
-{% if not open_loans and not history %}<div class="danger-zone">{{ ui.post('/contacts/%d/delete'|format(contact.id), 'Kontakt löschen', 'btn btn-danger', 'Kontakt löschen?') }}</div>{% endif %}
+{% if not open_loans and not history and not borrowed %}<div class="danger-zone">{{ ui.post('/contacts/%d/delete'|format(contact.id), 'Kontakt löschen', 'btn btn-danger', 'Kontakt löschen?') }}</div>{% endif %}
 {% endblock %}

@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Zurücknehmen – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+{% if items %}
+<h1>Zurück von {{ items[0].contact_name }}</h1>
+<form method="post" action="/loans/return" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="checked" value="1">
+  <ul class="picked">{% for l in items %}<li>
+    {{ ui.thumb(l.tool_photo) }}
+    <div class="grow">
+      {% if items|length > 1 %}<label class="check"><input type="checkbox" name="ids" value="{{ l.id }}" checked> <b>{{ l.tool_name }}</b></label>
+      {% else %}<input type="hidden" name="ids" value="{{ l.id }}"><h3>{{ l.tool_name }}</h3>{% endif %}
+      {% if l.accessory_list %}<p class="muted">Ist alles dabei? Nimm den Haken weg, wenn etwas fehlt.</p>
+      {% for a in l.accessory_list %}<label class="check"><input type="checkbox" name="there_{{ l.id }}" value="{{ a }}" checked> {{ a }}</label>{% endfor %}{% endif %}
+      {% if l.before %}<p class="muted">Zustand bei der Übergabe:</p><div class="photos">{% for p in l.before %}<a href="/uploads/{{ p.filename }}"><img src="/uploads/thumbs/{{ p.filename }}" alt="Foto von der Übergabe"></a>{% endfor %}</div>{% endif %}
+      <details><summary>Foto vom Zustand jetzt</summary><input type="file" name="photo_{{ l.id }}" accept="image/*" aria-label="Foto von {{ l.tool_name }}"></details>
+      {% if l.tool_location %}<p class="muted">Gehört nach: {{ l.tool_location }}</p>{% endif %}
+    </div></li>{% endfor %}</ul>
+  <div class="actions"><button class="btn btn-big" type="submit">Zurücknehmen</button><a class="btn btn-quiet" href="{{ next }}">Abbrechen</a></div>
+</form>
+{% else %}<div class="empty"><p>Das ist schon alles zurück.</p><a class="btn" href="/">Zur Übersicht</a></div>{% endif %}
+</div>
+{% endblock %}

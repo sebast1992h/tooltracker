@@ -1,7 +1,7 @@
 """Kontakte mit offenen und früheren Verleihen."""
 from fastapi import APIRouter, Form, HTTPException, Request
 
-from .. import loans
+from .. import borrowed, loans
 from ..db import get_db
 from ..errors import RuleError
 from ..web import go, page
@@ -39,8 +39,9 @@ def contact_detail(request: Request, contact_id: int):
     with get_db() as conn:
         contact = _contact(conn, contact_id)
         items = loans.find(conn, "l.contact_id = ?", (contact_id,), "l.start_date DESC, l.id DESC")
+        theirs = borrowed.find(conn, "b.contact_id = ?", (contact_id,))
     done = ("returned", "canceled")
-    return page(request, "contact.html", contact=contact,
+    return page(request, "contact.html", contact=contact, borrowed=theirs,
                 open_loans=[l for l in items if l["state"] not in done],
                 history=[l for l in items if l["state"] in done])
 
@@ -64,7 +65,8 @@ def save_contact(contact_id: int, name: str = Form(""), info: str = Form(""), ph
 def delete_contact(contact_id: int):
     with get_db(write=True) as conn:
         contact = _contact(conn, contact_id)
-        if conn.execute("SELECT 1 FROM loans WHERE contact_id = ? LIMIT 1", (contact_id,)).fetchone():
+        if conn.execute("SELECT 1 FROM loans WHERE contact_id = ?1 UNION SELECT 1 FROM borrowed WHERE contact_id = ?1",
+                        (contact_id,)).fetchone():
             raise RuleError(f"{contact['name']} steht noch in der Verleih-Historie und kann nicht gelöscht werden.")
         conn.execute("DELETE FROM contacts WHERE id = ?", (contact_id,))
     return go("/contacts", f"{contact['name']} gelöscht.")

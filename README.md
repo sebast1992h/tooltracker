@@ -8,7 +8,10 @@ Werkzeugbestand und Verleih für den eigenen Haushalt. Selbst gehostet mit FastA
 - **Lagerorte:** Raum, Regal und Kiste als Baum. Eine Kiste zieht mit ihrem ganzen Inhalt um.
 - **Suche:** Findet Name, Ort, Kategorie und Person, auch mit Tippfehlern, und sagt gleich, wo etwas ist.
 - **Viele Werkzeuge:** Serienerfassung mit der Handykamera, CSV-Import mit Vorschau, Tabelle mit Mehrfachauswahl.
-- **Verleih:** Sofort verleihen oder für später reservieren. Überschneidungen werden abgelehnt.
+- **Verleih:** Sofort verleihen oder für später reservieren, auch mehrere Werkzeuge auf einmal. Überschneidungen
+  werden abgelehnt, ein Kalender zeigt den Monat.
+- **Rückgabe:** Checkliste für Zubehör, Fotos vom Zustand vorher und nachher.
+- **Selbst Geliehenes:** Auch was du von anderen hast, mit Erinnerung ans Zurückgeben.
 - **Historie:** Je Werkzeug und je Kontakt, wer was wann hatte.
 - **Erinnerungen:** Vor, an und nach der Fälligkeit per Telegram, mit Knöpfen für Rückgabe und Verlängerung.
 - **Verleihen per Telegram:** „Bohrhammer an Thomas, 14 Tage“ schreiben, fertig. Feste Regeln, keine KI.

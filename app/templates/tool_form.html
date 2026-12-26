@@ -24,8 +24,11 @@
   <div class="field"><label for="category">Kategorie</label>
     <input id="category" name="category" list="categories" value="{{ values.category or '' }}" autocomplete="off" placeholder="z. B. Garten">
     <datalist id="categories">{% for c in categories %}<option value="{{ c }}"></option>{% endfor %}</datalist></div>
+  {% if not series %}<div class="field"><label for="accessories">Zubehör</label>
+    <textarea id="accessories" name="accessories" rows="3" placeholder="Koffer&#10;Bohrer-Set&#10;Ladegerät">{{ values.accessories or '' }}</textarea>
+    <p class="help">Ein Teil pro Zeile. Daraus wird die Checkliste bei der Rückgabe.</p></div>{% endif %}
   <div class="field"><label for="notes">Notiz</label>
-    <textarea id="notes" name="notes" rows="3" placeholder="Zubehör, Zustand, Seriennummer">{{ values.notes or '' }}</textarea></div>
+    <textarea id="notes" name="notes" rows="3" placeholder="Zustand, Seriennummer">{{ values.notes or '' }}</textarea></div>
   <div class="actions"><button class="btn btn-big" type="submit">{{ 'Änderungen speichern' if tool else 'Speichern und weiter' if series else 'Anlegen' }}</button>
     <a class="btn btn-quiet" href="{{ '/tools/%d'|format(tool.id) if tool else '/tools' }}">{{ 'Serie beenden' if series else 'Abbrechen' }}</a></div>
 </form>

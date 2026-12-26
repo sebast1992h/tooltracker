@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from .. import csvio, loans, locations, photos, search
+from .. import borrowed, csvio, loans, locations, photos, search
 from ..db import get_db
 from ..errors import RuleError
 from ..web import go, page
@@ -68,12 +68,14 @@ def quick_search(request: Request, q: str = ""):
     with get_db() as conn:
         terms = search.words(q)
         tools = search.tools(conn, q) if terms else []
+        lent_to_us = [b for b in borrowed.open_items(conn)
+                      if terms and search.score(terms, [(5, b["name"]), (3, b["contact_name"])]) >= 14 * len(terms)]
         contacts = [c for c in conn.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE")
                     if terms and search.score(terms, [(1, c["name"])]) >= 7 * len(terms)]
         places = [{"id": i, "path": p} for i, p in locations.paths(conn).items()
                   if terms and search.score(terms, [(1, p.split(locations.SEPARATOR)[-1])]) >= 7 * len(terms)]
     return page(request, "search_results.html", q=q, tools=tools[:8], more=max(0, len(tools) - 8),
-                contacts=contacts[:3], places=places[:3])
+                contacts=contacts[:3], places=places[:3], borrowed=lent_to_us[:3])
 
 
 def _form(request: Request, tool, values: dict, status_code: int = 200, **context):
@@ -87,7 +89,8 @@ def new_tool(request: Request, series: int = 0, location: str = "", category: st
     return _form(request, None, {"location": location, "category": category, "name": name}, series=series)
 
 
-async def _save(request: Request, tool, name, category, location, notes, photo, remove_photo=False, series=0):
+async def _save(request: Request, tool, name, category, location, notes, photo, remove_photo=False, series=0,
+                accessories=""):
     """Anlegen oder ändern. Bei Fehlern kommt das ausgefüllte Formular zurück."""
     try:
         if not name.strip():
@@ -96,18 +99,20 @@ async def _save(request: Request, tool, name, category, location, notes, photo, 
         old_photo = tool["photo_filename"] if tool else ""
         with get_db(write=True) as conn:
             values = (name.strip(), same_spelling(conn, category), locations.resolve(conn, location),
-                      notes.strip(), new_photo or ("" if remove_photo else old_photo))
+                      notes.strip(), "\n".join(loans.lines(accessories)),
+                      new_photo or ("" if remove_photo else old_photo))
             if tool:
                 tool_id = tool["id"]
-                conn.execute("UPDATE tools SET name=?, category=?, location_id=?, notes=?, photo_filename=? "
+                conn.execute("UPDATE tools SET name=?, category=?, location_id=?, notes=?, accessories=?, photo_filename=? "
                              "WHERE id=?", (*values, tool_id))
             else:
-                tool_id = conn.execute("INSERT INTO tools (name, category, location_id, notes, photo_filename) "
-                                       "VALUES (?,?,?,?,?)", values).lastrowid
+                tool_id = conn.execute("INSERT INTO tools (name, category, location_id, notes, accessories, "
+                                       "photo_filename) VALUES (?,?,?,?,?,?)", values).lastrowid
         if old_photo and (new_photo or remove_photo):
             photos.delete(old_photo)
     except RuleError as exc:
-        return _form(request, tool, {"name": name, "category": category, "location": location, "notes": notes},
+        return _form(request, tool, {"name": name, "category": category, "location": location, "notes": notes,
+                                     "accessories": accessories},
                      422, error=str(exc), series=series)
     if series:
         query = urlencode({"series": series + 1, "location": location, "category": category})
@@ -117,8 +122,9 @@ async def _save(request: Request, tool, name, category, location, notes, photo, 
 
 @router.post("/tools")
 async def create_tool(request: Request, name: str = Form(""), category: str = Form(""), location: str = Form(""),
-                      notes: str = Form(""), photo: UploadFile | None = File(None), series: int = Form(0)):
-    return await _save(request, None, name, category, location, notes, photo, series=series)
+                      notes: str = Form(""), photo: UploadFile | None = File(None), series: int = Form(0),
+                      accessories: str = Form("")):
+    return await _save(request, None, name, category, location, notes, photo, series=series, accessories=accessories)
 
 
 @router.post("/tools/bulk")
@@ -181,8 +187,10 @@ def edit_tool(request: Request, tool_id: int):
 @router.post("/tools/{tool_id:int}")
 async def save_tool(request: Request, tool_id: int, name: str = Form(""), category: str = Form(""),
                     location: str = Form(""), notes: str = Form(""),
-                    photo: UploadFile | None = File(None), remove_photo: bool = Form(False)):
-    return await _save(request, _tool(tool_id), name, category, location, notes, photo, remove_photo)
+                    photo: UploadFile | None = File(None), remove_photo: bool = Form(False),
+                    accessories: str = Form("")):
+    return await _save(request, _tool(tool_id), name, category, location, notes, photo, remove_photo,
+                       accessories=accessories)
 
 
 @router.post("/tools/{tool_id:int}/archive")
@@ -209,8 +217,11 @@ def delete_tool(tool_id: int):
     if not tool["archived_at"]:
         raise RuleError("Endgültig löschen geht nur aus dem Archiv.")
     with get_db(write=True) as conn:
+        pictures = [r[0] for r in conn.execute("SELECT filename FROM loan_photos p JOIN loans l ON l.id = p.loan_id "
+                                               "WHERE l.tool_id = ?", (tool_id,))]
         conn.execute("DELETE FROM tools WHERE id = ?", (tool_id,))
-    photos.delete(tool["photo_filename"])
+    for name in (tool["photo_filename"], *pictures):
+        photos.delete(name)
     return go("/tools?status=archived", f"{tool['name']} endgültig gelöscht.")
 
 

@@ -5,7 +5,7 @@ import logging
 import time
 from typing import Optional
 
-from . import auth, dates, loans, notify, telegram_dialog
+from . import auth, borrowed, dates, loans, notify, telegram_dialog
 from .db import get_db, get_settings
 from .errors import RuleError
 
@@ -89,6 +89,10 @@ def run_loan_action(data: str, user_id: Optional[int]) -> tuple[str, list, str, 
     e = html.escape
     try:
         loan_id = int(args[0])
+        if action == "handed":
+            with get_db(write=True) as conn:
+                item = borrowed.give_back(conn, loan_id)
+            return f"✅ <b>{e(item['name'])}</b> ist wieder bei {e(item['contact_name'])}.", [], "", item
         undo = [[telegram_dialog.button("Rückgängig", f"reopen:{loan_id}")]]
         with get_db(write=True) as conn:
             if action == "return":

@@ -43,7 +43,8 @@
   {% if loan.state == 'planned' %}
     {{ post('/loans/%d/cancel'|format(loan.id), 'Stornieren', 'btn btn-quiet') }}
   {% else %}
-    {{ post('/loans/%d/return'|format(loan.id), 'Zurück', 'btn') }}
+    {% if loan.accessory_list %}<a class="btn" href="/loans/{{ loan.id }}/return?next={{ path|urlencode }}">Zurück</a>
+    {% else %}{{ post('/loans/%d/return'|format(loan.id), 'Zurück', 'btn') }}{% endif %}
     {{ post('/loans/%d/extend'|format(loan.id), '+7 Tage', 'btn btn-quiet', hidden={'days': 7}) }}
   {% endif %}
   {% if loan.state != 'planned' %}<a class="btn btn-quiet" href="/loans/{{ loan.id }}/ask?next={{ path|urlencode }}">Nachfragen</a>{% endif %}
@@ -69,6 +70,8 @@
   {% else %}{{ rule(loan) }}
   <p class="status status-{{ loan.state }}">{{ loan.status_label }}<span class="muted">, {{ loan.due_date|datum }}</span></p>{% endif %}
   {% if loan.notes %}<p class="note">{{ loan.notes }}</p>{% endif %}
+  {% if loan.accessory_list %}<p class="muted">Dabei: {{ loan.accessory_list|join(', ') }}</p>{% endif %}
+  {% if loan.together %}<p>Zusammen mit {{ loan.together|join(', ') }}. <a href="/loans/{{ loan.id }}/return?together=1&amp;next={{ path|urlencode }}">Alles zurücknehmen</a></p>{% endif %}
   {{ loan_actions(loan) }}
 </li>
 {%- endmacro %}
@@ -92,15 +95,32 @@
 <datalist id="{{ id }}-list">{% for p in paths %}<option value="{{ p }}"></option>{% endfor %}</datalist>
 {%- endmacro %}
 
+{% macro borrowed_card(item) -%}
+<li class="loan loan-{{ item.state }}">
+  <div class="loan-head">
+    {{ thumb(item.photo_filename) }}
+    <div class="grow"><h3>{{ item.name }}</h3>
+      <p class="muted">von <a href="/contacts/{{ item.contact_id }}">{{ item.contact_name }}</a>, {{ item.start_date|seit }}</p>
+      {% if item.path %}<p class="muted">Liegt hier: {{ item.path }}</p>{% endif %}</div>
+    <a class="edit" href="/borrowed/{{ item.id }}/edit" aria-label="{{ item.name }} ändern">Ändern</a>
+  </div>
+  {{ rule(item) }}
+  <p class="status status-{{ item.state }}">{{ item.status_label }}<span class="muted">, {{ item.due_date|datum }}</span></p>
+  {% if item.notes %}<p class="note">{{ item.notes }}</p>{% endif %}
+  <div class="actions">{{ post('/borrowed/%d/return'|format(item.id), 'Zurückgegeben', 'btn') }}</div>
+</li>
+{%- endmacro %}
+
 {% macro history(items, show) -%}
 <ul class="history">
   {% for l in items %}
   <li>
     <span class="grow">{% if show == 'contact' %}<a href="/contacts/{{ l.contact_id }}">{{ l.contact_name }}</a>
       {%- else %}<a href="/tools/{{ l.tool_id }}">{{ l.tool_name }}</a>{% endif %}
-      {%- if l.notes %}<span class="muted"> ({{ l.notes }})</span>{% endif %}</span>
-    <span class="muted">{% if l.state == 'canceled' %}{{ l.start_date|datum }}, storniert
-      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}{% if l.created_by_name %}, von {{ l.created_by_name }}{% endif %}</span>
+      {%- if l.notes %}<span class="muted"> ({{ l.notes }})</span>{% endif %}
+      {%- if l.missing %}<br><span class="status-overdue">Es fehlte: {{ l.missing.splitlines()|join(', ') }}</span>{% endif %}</span>
+    <a class="muted" href="/loans/{{ l.id }}">{% if l.state == 'canceled' %}{{ l.start_date|datum }}, storniert
+      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}{% if l.created_by_name %}, von {{ l.created_by_name }}{% endif %}</a>
   </li>
   {% endfor %}
 </ul>

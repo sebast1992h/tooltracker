@@ -181,7 +181,8 @@ async def give_back(chat_id, user: dict, query: str) -> None:
 
 def returned_text(loan: dict) -> str:
     place = f"\nGehört nach: {e(loan['tool_location'])}" if loan["tool_location"] else ""
-    return f"✅ <b>{e(loan['tool_name'])}</b> ist zurück von {e(loan['contact_name'])}.{place}"
+    parts = f"\nBitte prüfen: {e(', '.join(loan['accessory_list']))}" if loan["accessory_list"] else ""
+    return f"✅ <b>{e(loan['tool_name'])}</b> ist zurück von {e(loan['contact_name'])}.{place}{parts}"
 
 
 async def on_choice(chat_id, user: dict, data: str, message_id: int) -> None:
@@ -285,6 +286,7 @@ async def advance(chat_id, user: dict, state: dict, edit: int = 0) -> None:
     except RuleError as exc:
         await say(chat_id, e(str(exc)), edit=edit)
         return
-    await say(chat_id, f"✅ {title} ist bis {dates.spoken(loan['due_date'])} bei <b>{e(loan['contact_name'])}</b>.",
+    await say(chat_id, f"✅ {title} ist bis {dates.spoken(loan['due_date'])} bei <b>{e(loan['contact_name'])}</b>."
+              + (f"\nMitgeben: {e(', '.join(loan['accessory_list']))}" if loan["accessory_list"] else ""),
               [[button("Rückgängig", f"cancel:{loan['id']}")]], edit)
     await notify.send_webhook("loan_created", loan)

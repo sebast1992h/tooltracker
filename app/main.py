@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from . import auth, config, photos, reminders, telegram_bot
 from .db import get_db, get_settings, init_db
 from .errors import RuleError
-from .routes import account, contacts, labels, loans, locations, settings, tools
+from .routes import account, borrowed, calendar, contacts, labels, loans, locations, settings, tools
 from .web import page
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ToolTracker", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(config.APP_DIR / "static")), name="static")
-for module in (account, loans, tools, locations, contacts, labels, settings):
+for module in (account, borrowed, calendar, loans, tools, locations, contacts, labels, settings):
     app.include_router(module.router)
 
 
@@ -83,6 +83,8 @@ def _check_access(request: Request):
 @app.middleware("http")
 async def guard(request: Request, call_next):
     length = request.headers.get("content-length", "0")
+    if "chunked" in request.headers.get("transfer-encoding", "").lower():
+        return PlainTextResponse("Größe der Anfrage fehlt.", status_code=411)
     if length.isdigit() and int(length) > config.MAX_UPLOAD_BYTES + 1024 * 1024:
         return PlainTextResponse("Die Datei ist zu groß. Erlaubt sind 30 MB.", status_code=413)
     response = _check_access(request) or await call_next(request)
