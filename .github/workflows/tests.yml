@@ -16,3 +16,25 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wie auf dem vServer starten, mit Caddy davor
+        run: |
+          mkdir -p data
+          docker compose -f docker-compose.vserver.yml --profile caddy up -d --build
+          for i in $(seq 30); do curl -fsk https://localhost/healthz && break; sleep 2; done
+          curl -fsk https://localhost/healthz
+          curl -sk -o /dev/null -w '%{redirect_url}\n' https://localhost/tools | grep '/setup$'
+          docker compose -f docker-compose.vserver.yml logs tooltracker | grep Einrichtungscode
+          docker compose -f docker-compose.vserver.yml exec -T tooltracker python -m app.manage personen
+      - name: Von außen nur über den Proxy erreichbar
+        run: |
+          ip=$(hostname -I | awk '{print $1}')
+          ! curl -fs --max-time 5 "http://$ip:8095/healthz"
+      - if: failure()
+        run: docker compose -f docker-compose.vserver.yml logs
