@@ -133,3 +133,13 @@ $$("[data-copy], [data-copy-from]").forEach((button) => button.addEventListener(
   setTimeout(() => { button.textContent = label; }, 2000);
 }));
 $$("[data-print]").forEach((b) => b.addEventListener("click", () => print()));
+
+// Enter im Feld „Werkzeug“ fügt hinzu, statt den Verleih zu speichern
+$$("[data-enter]").forEach((input) => {
+  const add = input.parentElement.querySelector("button");
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add.click(); } });
+  // Auswahl aus der Vorschlagsliste direkt übernehmen
+  input.addEventListener("input", (e) => {
+    if ((e.inputType === "insertReplacementText" || !e.inputType) && input.value) add.click();
+  });
+});

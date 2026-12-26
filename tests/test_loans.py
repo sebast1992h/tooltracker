@@ -39,7 +39,7 @@ def test_overdue_tool_cannot_be_reserved(add_tool, lend):
 def test_return_and_undo(client, add_tool, lend, conn):
     loan = lend(add_tool())
     page = client.post(f"/loans/{loan}/return")
-    assert "ist zurück von Thomas" in page.text and f"/loans/{loan}/reopen" in page.text
+    assert "ist zurück von Thomas" in page.text and f"/loans/reopen?ids={loan}" in page.text
     client.post(f"/loans/{loan}/reopen")
     assert conn.execute("SELECT returned_at FROM loans").fetchone()[0] is None
 

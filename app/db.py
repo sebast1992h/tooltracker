@@ -142,7 +142,38 @@ def _m3_people(conn: sqlite3.Connection) -> None:
             conn.execute("UPDATE contacts SET phone = ?, info = ? WHERE id = ?", (phone, rest, row["id"]))
 
 
-MIGRATIONS = [_m1_history, _m2_locations, _m3_people]
+def _m4_more(conn: sqlite3.Connection) -> None:
+    """Zubehör, gemeinsame Verleihe, Übergabefotos und selbst Geliehenes."""
+    for statement in (
+        "ALTER TABLE tools ADD COLUMN accessories TEXT NOT NULL DEFAULT ''",       # eine Zeile je Teil
+        "ALTER TABLE loans ADD COLUMN accessories TEXT NOT NULL DEFAULT ''",       # was mitgegeben wurde
+        "ALTER TABLE loans ADD COLUMN missing TEXT NOT NULL DEFAULT ''",           # was bei der Rückgabe fehlte
+        "ALTER TABLE loans ADD COLUMN batch TEXT DEFAULT NULL",                    # zusammen verliehen
+        """CREATE TABLE loan_photos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            loan_id INTEGER NOT NULL REFERENCES loans(id) ON DELETE CASCADE,
+            kind TEXT NOT NULL CHECK (kind IN ('out', 'in')),
+            filename TEXT NOT NULL
+        )""",
+        """CREATE TABLE borrowed (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE RESTRICT,
+            location_id INTEGER DEFAULT NULL REFERENCES locations(id),
+            start_date TEXT NOT NULL,
+            due_date TEXT NOT NULL,
+            notes TEXT NOT NULL DEFAULT '',
+            photo_filename TEXT NOT NULL DEFAULT '',
+            returned_at TEXT DEFAULT NULL,
+            created_at TEXT DEFAULT NULL,
+            created_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+            last_reminder_key TEXT NOT NULL DEFAULT ''
+        )""",
+    ):
+        conn.execute(statement)
+
+
+MIGRATIONS = [_m1_history, _m2_locations, _m3_people, _m4_more]
 
 
 def connect() -> sqlite3.Connection:

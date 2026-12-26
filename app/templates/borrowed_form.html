@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Selbst geliehen – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ item.name if item else 'Selbst etwas geliehen' }}</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+{% if item and item.returned_at %}<p class="hint">Zurückgegeben am {{ item.returned_at|datum }}.</p>{% endif %}
+<form method="post" action="{{ '/borrowed/%d'|format(item.id) if item else '/borrowed' }}" enctype="multipart/form-data" class="form">
+  <div class="field"><label for="name">Was ist es?</label><input id="name" name="name" required maxlength="120" value="{{ values.name or '' }}"></div>
+  <div class="field"><label for="contact_name">Wem gehört es?</label>
+    <input id="contact_name" name="contact_name" list="contacts" required autocomplete="off" value="{{ values.contact_name or '' }}">
+    <datalist id="contacts">{% for c in contacts %}<option value="{{ c.name }}"></option>{% endfor %}</datalist></div>
+  <div class="field"><label for="due_date">Bis wann zurück?</label>
+    <div class="chips" data-due="due_date" data-from="start_date">{% for days, label in [(2, '2 Tage'), (7, '1 Woche'), (14, '2 Wochen'), (30, '1 Monat')] %}<button type="button" class="chip" data-days="{{ days }}">{{ label }}</button>{% endfor %}</div>
+    <input id="due_date" type="date" name="due_date" required value="{{ values.due }}"></div>
+  <div class="field"><label for="start_date">Geliehen am</label><input id="start_date" type="date" name="start_date" required value="{{ values.start }}"></div>
+  <div class="field"><label for="location">Wo liegt es bei dir?</label>{{ ui.path_input('location', 'location', values.location, paths) }}</div>
+  <div class="field"><label for="photo">Foto</label><div class="photo-field"><img class="preview" data-preview alt=""{% if item and item.photo_filename %} src="/uploads/thumbs/{{ item.photo_filename }}"{% else %} hidden{% endif %}><input id="photo" type="file" name="photo" accept="image/*" data-photo></div></div>
+  <div class="field"><label for="notes">Notiz</label><input id="notes" name="notes" value="{{ values.notes or '' }}"></div>
+  <div class="actions"><button class="btn btn-big" type="submit">Speichern</button><a class="btn btn-quiet" href="/">Abbrechen</a></div>
+</form>
+{% if item %}<div class="danger-zone">{{ ui.post('/borrowed/%d/delete'|format(item.id), 'Eintrag löschen', 'btn btn-danger', 'Eintrag löschen?') }}</div>{% endif %}
+</div>
+{% endblock %}

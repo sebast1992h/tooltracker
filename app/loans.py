@@ -1,6 +1,7 @@
 """Verleih-Regeln. Web und Telegram benutzen dieselben Funktionen."""
 import sqlite3
 from datetime import date, datetime, timedelta
+import uuid
 from typing import Optional
 
 from . import dates, locations
@@ -23,8 +24,14 @@ SELECT = """
 """
 
 
+def lines(text: Optional[str]) -> list[str]:
+    """Zubehör steht zeilenweise in der Datenbank."""
+    return [part.strip() for part in (text or "").splitlines() if part.strip()]
+
+
 def enrich(row: sqlite3.Row) -> dict:
     item = dict(row)
+    item["accessory_list"] = lines(item.get("accessories"))
     today = date.today()
     start, due = dates.parse(item["start_date"]), dates.parse(item["due_date"])
     item["reminder_days"] = (due - start).days
@@ -63,7 +70,7 @@ def open_loans(conn) -> list[dict]:
     return find(conn, OPEN)
 
 
-def _parse_range(start, due) -> tuple[date, date]:
+def parse_range(start, due) -> tuple[date, date]:
     try:
         start, due = dates.parse(start), dates.parse(due)
     except ValueError:
@@ -110,25 +117,36 @@ def contact_id_for(conn, name: str, info: str = "") -> int:
 
 
 def create(conn, tool_id: int, contact_name: str, start, due,
-           contact_info: str = "", notes: str = "", user_id: Optional[int] = None) -> dict:
-    start, due = _parse_range(start, due)
+           contact_info: str = "", notes: str = "", user_id: Optional[int] = None,
+           accessories: Optional[list[str]] = None, batch: Optional[str] = None) -> dict:
+    start, due = parse_range(start, due)
     tool = conn.execute("SELECT * FROM tools WHERE id = ?", (tool_id,)).fetchone()
     if not tool or tool["archived_at"]:
         raise RuleError("Dieses Werkzeug gibt es nicht mehr im Bestand.")
     check_free(conn, tool_id, start, due)
     contact_id = contact_id_for(conn, contact_name, contact_info)
     loan_id = conn.execute(
-        "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes, created_at, created_by) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes, "
+        "created_at, created_by, accessories, batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (tool_id, contact_id, start.isoformat(), due.isoformat(), (due - start).days, notes.strip(),
-         datetime.now().isoformat(timespec="seconds"), user_id),
+         datetime.now().isoformat(timespec="seconds"), user_id,
+         "\n".join(lines(tool["accessories"]) if accessories is None else accessories), batch),
     ).lastrowid
     return get(conn, loan_id)
 
 
+def create_many(conn, tool_ids: list[int], accessories: Optional[dict] = None, **details) -> list[dict]:
+    """Mehrere Werkzeuge in einem Rutsch, alle oder keins."""
+    tool_ids = list(dict.fromkeys(tool_ids))
+    if not tool_ids:
+        raise RuleError("Wähle mindestens ein Werkzeug aus.")
+    batch = uuid.uuid4().hex if len(tool_ids) > 1 else None
+    return [create(conn, i, batch=batch, accessories=(accessories or {}).get(i), **details) for i in tool_ids]
+
+
 def update(conn, loan_id: int, contact_name: str, start, due, notes: str) -> dict:
     loan = _require_open(conn, loan_id)
-    start, due = _parse_range(start, due)
+    start, due = parse_range(start, due)
     check_free(conn, loan["tool_id"], start, due, ignore=loan_id)
     conn.execute(
         "UPDATE loans SET contact_id = ?, start_date = ?, due_date = ?, reminder_days = ?, notes = ? "
@@ -148,12 +166,12 @@ def _require_open(conn, loan_id: int) -> dict:
     return loan
 
 
-def give_back(conn, loan_id: int, user_id: Optional[int] = None) -> dict:
+def give_back(conn, loan_id: int, user_id: Optional[int] = None, missing: Optional[list[str]] = None) -> dict:
     loan = _require_open(conn, loan_id)
     if loan["state"] == "planned":
         raise RuleError("Das Werkzeug wurde noch nicht übergeben. Storniere stattdessen die Reservierung.")
-    conn.execute("UPDATE loans SET returned_at = ?, returned_by = ? WHERE id = ?",
-                 (date.today().isoformat(), user_id, loan_id))
+    conn.execute("UPDATE loans SET returned_at = ?, returned_by = ?, missing = ? WHERE id = ?",
+                 (date.today().isoformat(), user_id, "\n".join(missing or []), loan_id))
     return get(conn, loan_id)
 
 
@@ -170,7 +188,7 @@ def reopen(conn, loan_id: int) -> dict:
         raise RuleError("Diesen Verleih gibt es nicht mehr.")
     check_free(conn, loan["tool_id"], dates.parse(loan["start_date"]),
                max(dates.parse(loan["due_date"]), date.today()), ignore=loan_id)
-    conn.execute("UPDATE loans SET returned_at = NULL, returned_by = NULL, canceled_at = NULL WHERE id = ?", (loan_id,))
+    conn.execute("UPDATE loans SET returned_at = NULL, returned_by = NULL, missing = '', canceled_at = NULL WHERE id = ?", (loan_id,))
     return get(conn, loan_id)
 
 

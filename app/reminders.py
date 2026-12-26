@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import backup, dates, loans, notify
+from . import backup, borrowed, dates, loans, notify
 from .db import get_db, get_settings
 
 log = logging.getLogger("tooltracker")
@@ -111,8 +111,46 @@ async def check_reminders(force: bool = False) -> dict:
     return result
 
 
+async def check_borrowed(force: bool = False) -> dict:
+    """Erinnert daran, selbst Geliehenes zurückzugeben. Nur per Telegram."""
+    cfg = get_settings()
+    result = {"due": 0, "sent": 0, "failed": 0, "errors": []}
+    if not cfg["telegram_bot_token"]:
+        return result
+    lead, repeat = number(cfg, "reminder_lead_days", 2), max(1, number(cfg, "reminder_repeat_days", 7))
+    with get_db() as conn:
+        items = borrowed.open_items(conn)
+    for item in items:
+        key = reminder_key(item, lead, repeat)
+        wanted = key.startswith("due:") if force else key and key != item["last_reminder_key"]
+        chats = recipients(item)
+        if not wanted or not chats:
+            continue
+        result["due"] += 1
+        e = html.escape
+        text = (f"↩️ Zurückgeben: <b>{e(item['name'])}</b> an <b>{e(item['contact_name'])}</b>.\n"
+                f"{item['status_label']} ({dates.spoken(item['due_date'])}).")
+        buttons = [[{"text": "✅ Zurückgegeben", "callback_data": f"handed:{item['id']}"}]]
+        answers = [await notify.send_telegram(text, buttons, chat) for chat in chats]
+        if any(ok for ok, _ in answers):
+            result["sent"] += 1
+            with get_db(write=True) as conn:
+                conn.execute("UPDATE borrowed SET last_reminder_key = ? WHERE id = ?", (key, item["id"]))
+        else:
+            result["failed"] += 1
+            result["errors"].append(answers[0][1])
+    return result
+
+
+async def check_all(force: bool = False) -> dict:
+    first, second = await check_reminders(force), await check_borrowed(force)
+    return {"due": first["due"] + second["due"], "sent": first["sent"] + second["sent"],
+            "failed": first["failed"] + second["failed"],
+            "errors": list(dict.fromkeys(first["errors"] + second["errors"]))}
+
+
 async def daily_job(attempt: int = 1) -> None:
-    result = await check_reminders()
+    result = await check_all()
     if result["failed"]:
         log.warning("Erinnerungen nicht zugestellt: %s", "; ".join(result["errors"]))
         if attempt < MAX_RETRIES:

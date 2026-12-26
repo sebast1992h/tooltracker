@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }} – ToolTracker{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ title }}</h1>
+<div class="actions"><a class="btn btn-quiet" href="/calendar?month={{ before }}" aria-label="Vorheriger Monat">‹</a><a class="btn btn-quiet" href="/calendar">Heute</a><a class="btn btn-quiet" href="/calendar?month={{ after }}" aria-label="Nächster Monat">›</a></div></div>
+<table class="month"><thead><tr>{% for d in ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] %}<th>{{ d }}</th>{% endfor %}</tr></thead>
+<tbody>{% for week in weeks %}<tr>{% for day in week %}<td class="{{ '' if day.inside else 'outside' }}{{ ' today' if day.today }}">
+  <span class="day">{{ day.date.day }}</span>
+  {% for x in day.entries[:4] %}<a class="entry entry-{{ x.state }}" href="{{ x.url }}" title="{{ x.title }}, {{ x.who }}"><span>{{ x.title }}</span></a>{% endfor %}
+  {% if day.entries|length > 4 %}<span class="muted more">+{{ day.entries|length - 4 }}</span>{% endif %}
+</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+<h2>In diesem Monat</h2>
+{% if listed %}<ul class="rows">{% for x in listed %}<li><span class="dot entry-{{ x.state }}"></span><a class="cover grow" href="{{ x.url }}">{{ x.title }}<br><span class="muted">{{ x.who }}, {{ x.from|datum }} bis {{ x.to|datum }}</span></a>
+<span class="muted">{{ {'planned': 'Reserviert', 'overdue': 'Überfällig', 'returned': 'Zurück', 'borrowed': 'Geliehen'}.get(x.state, 'Verliehen') }}</span></li>{% endfor %}</ul>
+{% else %}<p class="muted">Nichts geplant.</p>{% endif %}
+{% endblock %}

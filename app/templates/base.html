@@ -28,7 +28,7 @@
       <div class="results" data-results hidden></div>
     </form>
     <nav class="tabs" aria-label="Hauptmenü">
-      {{ tab('/', 'loans', 'Verliehen', path == '/' or path.startswith('/loans')) }}
+      {{ tab('/', 'loans', 'Verliehen', path == '/' or path.startswith('/loans') or path.startswith('/borrowed') or path == '/calendar') }}
       {{ tab('/tools', 'stock', 'Bestand', path.startswith('/tools') or path.startswith('/locations') or path == '/import') }}
       {{ tab('/contacts', 'people', 'Kontakte', path.startswith('/contacts')) }}
       {{ tab('/settings', 'more', 'Mehr', path.startswith('/settings') or path.startswith('/account') or path.startswith('/people')) }}

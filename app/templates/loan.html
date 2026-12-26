@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}{{ loan.tool_name }} bei {{ loan.contact_name }} – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1><a href="/tools/{{ loan.tool_id }}">{{ loan.tool_name }}</a></h1>
+<dl class="facts">
+  <div><dt>Person</dt><dd><a href="/contacts/{{ loan.contact_id }}">{{ loan.contact_name }}</a></dd></div>
+  <div><dt>Status</dt><dd class="status-{{ loan.state }}">{{ loan.status_label }}</dd></div>
+  <div><dt>Zeitraum</dt><dd>{{ loan.start_date|datum }} bis {{ (loan.returned_at or loan.due_date)|datum }}</dd></div>
+  {% if loan.returned_at and loan.returned_at != loan.due_date %}<div><dt>Ausgemacht</dt><dd>{{ loan.due_date|datum }}</dd></div>{% endif %}
+  {% if loan.created_by_name %}<div><dt>Verliehen</dt><dd>von {{ loan.created_by_name }}</dd></div>{% endif %}
+  {% if loan.returned_by_name %}<div><dt>Angenommen</dt><dd>von {{ loan.returned_by_name }}</dd></div>{% endif %}
+  {% if loan.accessory_list %}<div><dt>Zubehör</dt><dd>{{ loan.accessory_list|join(', ') }}</dd></div>{% endif %}
+  {% if missing %}<div><dt>Es fehlte</dt><dd class="status-overdue">{{ missing|join(', ') }}</dd></div>{% endif %}
+  {% if loan.notes %}<div><dt>Notiz</dt><dd>{{ loan.notes }}</dd></div>{% endif %}
+</dl>
+{% if loan.state not in ('returned', 'canceled') %}{{ ui.loan_actions(loan) }}<p class="gap"><a href="/loans/{{ loan.id }}/edit?next={{ path|urlencode }}">Ändern oder Foto hinzufügen</a></p>{% endif %}
+{% for title, pictures in [('Bei der Übergabe', before), ('Bei der Rückgabe', after)] %}{% if pictures %}<h2>{{ title }}</h2>
+<div class="photos">{% for p in pictures %}<a href="/uploads/{{ p.filename }}"><img src="/uploads/thumbs/{{ p.filename }}" alt="{{ title }}"></a>{% endfor %}</div>{% endif %}{% endfor %}
+</div>
+{% endblock %}

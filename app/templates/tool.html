@@ -12,6 +12,7 @@
     <dl class="facts">
       <div><dt>Lagerort</dt><dd>{% if tool.path %}<a href="/locations/{{ tool.location_id }}">{{ tool.path }}</a>{% else %}Nicht angegeben{% endif %}</dd></div>
       {% if tool.category %}<div><dt>Kategorie</dt><dd><a href="/tools?category={{ tool.category|urlencode }}">{{ tool.category }}</a></dd></div>{% endif %}
+      {% if tool.accessories %}<div><dt>Zubehör</dt><dd class="pre">{{ tool.accessories }}</dd></div>{% endif %}
       {% if tool.notes %}<div><dt>Notiz</dt><dd class="pre">{{ tool.notes }}</dd></div>{% endif %}
     </dl>
     <div class="actions">

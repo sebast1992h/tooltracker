@@ -2,12 +2,32 @@
 {% block title %}{{ 'Verleih ändern' if loan else 'Verleihen' }} – ToolTracker{% endblock %}
 {% block content %}
 <div class="narrow">
-<h1>{{ tool.name }} {{ 'an wen?' if not loan else '' }}</h1>
+<h1>{{ 'Verleih ändern' if loan else 'Verleihen' }}</h1>
 {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
-{% for l in busy %}<p class="hint">{{ l.status_label }}: {{ l.contact_name }}, {{ l.start_date|datum }} bis {{ l.due_date|datum }}.</p>{% endfor %}
 <form method="post" action="{{ '/loans/%d'|format(loan.id) if loan else '/loans' }}" class="form">
+  <button class="sr-only" type="submit" tabindex="-1" aria-hidden="true">Speichern</button>{# Enter speichert, statt ein Werkzeug zu entfernen #}
   <input type="hidden" name="next" value="{{ next }}">
-  {% if not loan %}<input type="hidden" name="tool_id" value="{{ tool.id }}">{% endif %}
+  <ul class="picked">
+    {% for t in tools %}<li>
+      {{ ui.thumb(t.photo_filename) }}
+      <div class="grow"><h3>{{ t.name }}</h3>
+        {% for l in t.busy %}<p class="muted">{{ l.status_label }}: {{ l.contact_name }}, {{ l.start_date|datum }} bis {{ l.due_date|datum }}</p>{% endfor %}
+        {% if not loan and t.accessory_list %}<input type="hidden" name="has_accessories_{{ t.id }}" value="1">
+        {% for a in t.accessory_list %}<label class="check"><input type="checkbox" name="accessory_{{ t.id }}" value="{{ a }}" checked> {{ a }}</label>{% endfor %}{% endif %}
+        {% if loan and loan.accessory_list %}<p class="muted">Dabei: {{ loan.accessory_list|join(', ') }}</p>{% endif %}
+      </div>
+      {% if not loan %}<input type="hidden" name="tool_id" value="{{ t.id }}">
+      <button class="icon-btn" type="submit" formaction="/loans/form" formnovalidate name="remove" value="{{ t.id }}" aria-label="{{ t.name }} herausnehmen">{{ ui.icon('close') }}</button>{% endif %}
+    </li>{% endfor %}
+  </ul>
+  {% if not loan %}
+  <details class="field"{% if not tools %} open{% endif %}>
+    <summary>{{ 'Weiteres Werkzeug mitgeben' if tools else 'Welches Werkzeug?' }}</summary>
+    <div class="bulk-item"><input name="add" list="pick" aria-label="Werkzeug" autocomplete="off" placeholder="Name eintippen" data-enter>
+      <button class="btn btn-quiet" type="submit" formaction="/loans/form" formnovalidate>Hinzufügen</button></div>
+    <datalist id="pick">{% for t in pick %}<option value="{{ t.name }}">{{ t.path }}</option>{% endfor %}</datalist>
+  </details>
+  {% endif %}
   <div class="field">
     <label for="contact_name">Wer bekommt es?</label>
     {% if recent %}<div class="chips" data-fill="contact_name">{% for name in recent %}<button type="button" class="chip" data-value="{{ name }}">{{ name }}</button>{% endfor %}</div>{% endif %}
@@ -21,18 +41,27 @@
     </div>
     <input id="due_date" type="date" name="due_date" required value="{{ values.due }}">
   </div>
-  <details class="field"{% if loan or values.notes or values.start != today %} open{% endif %}>
+  <details class="field"{% if loan or values.notes or values.contact_info or values.start != today %} open{% endif %}>
     <summary>Beginn, Notiz{% if not loan %} und Kontaktdaten{% endif %}</summary>
     <div class="field"><label for="start_date">Beginn</label>
       <input id="start_date" type="date" name="start_date" required value="{{ values.start }}">
       <p class="help">Ein Datum in der Zukunft wird zur Reservierung.</p></div>
     <div class="field"><label for="notes">Notiz</label>
-      <input id="notes" name="notes" value="{{ values.notes or '' }}" placeholder="z. B. mit 2 Akkus und Ladegerät"></div>
+      <input id="notes" name="notes" value="{{ values.notes or '' }}"></div>
     {% if not loan %}<div class="field"><label for="contact_info">Telefon oder Hinweis zur Person</label>
       <input id="contact_info" name="contact_info" value="{{ values.contact_info or '' }}"></div>{% endif %}
   </details>
   <div class="actions"><button class="btn btn-big" type="submit">{{ 'Änderungen speichern' if loan else 'Verleihen' }}</button>
   <a class="btn btn-quiet" href="{{ next }}">Abbrechen</a></div>
 </form>
+{% if loan %}
+<h2>Zustand bei der Übergabe</h2>
+{% if pictures %}<div class="photos">{% for p in pictures %}<a href="/uploads/{{ p.filename }}"><img src="/uploads/thumbs/{{ p.filename }}" alt="Foto von der Übergabe" loading="lazy"></a>{% endfor %}</div>{% endif %}
+<form method="post" action="/loans/{{ loan.id }}/photo" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="next" value="/loans/{{ loan.id }}/edit?next={{ next|urlencode }}">
+  <div class="field"><label for="photo">Foto hinzufügen</label><input id="photo" type="file" name="photo" accept="image/*" required></div>
+  <button class="btn btn-quiet" type="submit">Foto speichern</button>
+</form>
+{% endif %}
 </div>
 {% endblock %}
