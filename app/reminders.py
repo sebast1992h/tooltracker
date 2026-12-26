@@ -5,8 +5,9 @@ from datetime import date, datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import backup, borrowed, dates, loans, notify
+from . import backup, borrowed, dates, loans, notify, supplies
 from .db import get_db, get_settings
+from .notify import recipients
 
 log = logging.getLogger("tooltracker")
 scheduler = AsyncIOScheduler()
@@ -49,17 +50,6 @@ def reminder_key(loan: dict, lead: int, repeat: int) -> str:
     if loan["days_elapsed"] == 0 and loan["created_at"] and loan["created_at"][:10] < loan["start_date"]:
         return f"start:{loan['start_date']}"
     return ""
-
-
-def recipients(loan: dict) -> list[str]:
-    """Wer verliehen hat, bekommt die Erinnerung. Sonst alle, die erreichbar sind."""
-    with get_db() as conn:
-        linked = {r["id"]: r["telegram_chat_id"] for r in conn.execute(
-            "SELECT id, telegram_chat_id FROM users WHERE telegram_chat_id IS NOT NULL AND disabled_at IS NULL")}
-    shared = get_settings()["telegram_chat_id"]
-    if loan.get("created_by") in linked:
-        return [linked[loan["created_by"]]]
-    return [shared] if shared else list(linked.values())
 
 
 async def send_reminder(loan: dict) -> tuple[bool, str]:
@@ -142,11 +132,30 @@ async def check_borrowed(force: bool = False) -> dict:
     return result
 
 
+async def check_supplies(force: bool = False) -> dict:
+    """Einmal Bescheid geben, wenn Material knapp wird. Nach dem Auffüllen beginnt es von vorn."""
+    result = {"due": 0, "sent": 0, "failed": 0, "errors": []}
+    with get_db() as conn:
+        low = [i for i in supplies.all_items(conn) if i["low"] and (force or not i["warned"])]
+    chats = recipients({}) if get_settings()["telegram_bot_token"] else []
+    if not low or not chats:
+        return result
+    result["due"] = 1
+    lines = [f"<b>{html.escape(i['name'])}</b>: {'leer' if i['empty'] else 'noch ' + html.escape(i['amount'])}" for i in low]
+    answers = [await notify.send_telegram("🛒 Wird knapp:\n" + "\n".join(lines[:40]), chat_id=chat) for chat in chats]
+    if any(ok for ok, _ in answers):
+        result["sent"] = 1
+        with get_db(write=True) as conn:
+            conn.executemany("UPDATE supplies SET warned = 1 WHERE id = ?", [(i["id"],) for i in low])
+    else:
+        result.update(failed=1, errors=[answers[0][1]])
+    return result
+
+
 async def check_all(force: bool = False) -> dict:
-    first, second = await check_reminders(force), await check_borrowed(force)
-    return {"due": first["due"] + second["due"], "sent": first["sent"] + second["sent"],
-            "failed": first["failed"] + second["failed"],
-            "errors": list(dict.fromkeys(first["errors"] + second["errors"]))}
+    parts = [await check_reminders(force), await check_borrowed(force), await check_supplies(force)]
+    total = {key: sum(p[key] for p in parts) for key in ("due", "sent", "failed")}
+    return {**total, "errors": list(dict.fromkeys(e for p in parts for e in p["errors"]))}
 
 
 async def daily_job(attempt: int = 1) -> None:

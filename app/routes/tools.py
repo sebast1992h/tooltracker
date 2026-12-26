@@ -5,10 +5,10 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
-from .. import borrowed, csvio, loans, locations, photos, search
+from .. import borrowed, csvio, defects, loans, locations, photos, search, supplies, toolsets, waiting
 from ..db import get_db
 from ..errors import RuleError
-from ..web import go, page
+from ..web import go, page, safe_path
 
 router = APIRouter()
 VIEW = "tt_view"
@@ -16,7 +16,7 @@ SORTS = {
     "name": lambda t: locations.natural(t["name"]),
     "category": lambda t: (not t["category"], t["category"].casefold(), locations.natural(t["name"])),
     "place": lambda t: (not t["path"], locations.natural(t["path"]), locations.natural(t["name"])),
-    "status": lambda t: (not t["away"], t["loan"]["due_date"] if t["loan"] else "9", locations.natural(t["name"])),
+    "status": lambda t: (not t["defect"], not t["away"], t["loan"]["due_date"] if t["loan"] else "9", locations.natural(t["name"])),
 }
 
 
@@ -46,8 +46,12 @@ def tool_list(request: Request, q: str = "", category: str = "", place: str = ""
         elif place.isdigit():
             inside = locations.subtree(conn, int(place))
             tools = [t for t in tools if t["location_id"] in inside]
-        if status in ("available", "loaned"):
-            tools = [t for t in tools if t["away"] == (status == "loaned")]
+        if status == "available":
+            tools = [t for t in tools if t["usable"]]
+        elif status == "loaned":
+            tools = [t for t in tools if t["away"]]
+        elif status == "defect":
+            tools = [t for t in tools if t["defect"]]
         context = {"categories": categories(conn), "places": locations.tree(conn),
                    "paths": sorted(locations.paths(conn).values(), key=locations.natural)}
     column = sort.lstrip("-")
@@ -70,12 +74,17 @@ def quick_search(request: Request, q: str = ""):
         tools = search.tools(conn, q) if terms else []
         lent_to_us = [b for b in borrowed.open_items(conn)
                       if terms and search.score(terms, [(5, b["name"]), (3, b["contact_name"])]) >= 14 * len(terms)]
+        def matches(*fields):
+            return bool(terms) and search.score(terms, [(5, f) for f in fields]) >= 14 * len(terms)
+        found_sets = [s for s in toolsets.all_sets(conn) if matches(s["name"])]
+        material = [s for s in supplies.all_items(conn) if matches(s["name"], s["path"])]
         contacts = [c for c in conn.execute("SELECT * FROM contacts ORDER BY name COLLATE NOCASE")
                     if terms and search.score(terms, [(1, c["name"])]) >= 7 * len(terms)]
         places = [{"id": i, "path": p} for i, p in locations.paths(conn).items()
                   if terms and search.score(terms, [(1, p.split(locations.SEPARATOR)[-1])]) >= 7 * len(terms)]
     return page(request, "search_results.html", q=q, tools=tools[:8], more=max(0, len(tools) - 8),
-                contacts=contacts[:3], places=places[:3], borrowed=lent_to_us[:3])
+                contacts=contacts[:3], places=places[:3], borrowed=lent_to_us[:3],
+                sets=found_sets[:3], supplies=material[:5])
 
 
 def _form(request: Request, tool, values: dict, status_code: int = 200, **context):
@@ -128,23 +137,31 @@ async def create_tool(request: Request, name: str = Form(""), category: str = Fo
 
 
 @router.post("/tools/bulk")
-def bulk(ids: list[int] = Form([]), action: str = Form(""), location: str = Form(""), category: str = Form("")):
+def bulk(ids: list[int] = Form([]), action: str = Form(""), location: str = Form(""), category: str = Form(""),
+         set_name: str = Form(""), next: str = Form("/tools?view=table")):
+    target = safe_path(next)
     if not ids:
         raise RuleError("Wähle zuerst mindestens ein Werkzeug aus.")
     marks = ",".join("?" * len(ids))
     with get_db(write=True) as conn:
         if action == "move":
-            target = locations.resolve(conn, location)
-            if not target:
+            place = locations.resolve(conn, location)
+            if not place:
                 raise RuleError("Gib den neuen Lagerort an.")
-            count = conn.execute(f"UPDATE tools SET location_id = ? WHERE id IN ({marks})", (target, *ids)).rowcount
-            text = f"{count} Werkzeuge liegen jetzt in: {locations.paths(conn)[target]}."
+            count = conn.execute(f"UPDATE tools SET location_id = ? WHERE id IN ({marks})", (place, *ids)).rowcount
+            text = f"{count} Werkzeuge liegen jetzt in: {locations.paths(conn)[place]}."
         elif action == "category":
             if not category.strip():
                 raise RuleError("Gib die neue Kategorie an.")
             count = conn.execute(f"UPDATE tools SET category = ? WHERE id IN ({marks})",
                                  (same_spelling(conn, category), *ids)).rowcount
             text = f"Kategorie von {count} Werkzeugen geändert."
+        elif action == "set":
+            existing = toolsets.by_name(conn, set_name)
+            if existing:
+                toolsets.add_tools(conn, existing["id"], ids)
+            set_id = existing["id"] if existing else toolsets.create(conn, set_name, ids)
+            target, text = f"/sets/{set_id}", "Set gespeichert."
         elif action == "archive":
             busy = loans.find(conn, f"{loans.OPEN} AND l.tool_id IN ({marks})", ids)
             if busy:
@@ -155,7 +172,7 @@ def bulk(ids: list[int] = Form([]), action: str = Form(""), location: str = Form
             text = f"{count} Werkzeuge liegen jetzt im Archiv."
         else:
             raise RuleError("Diese Aktion gibt es nicht.")
-    return go("/tools?view=table", text)
+    return go(target, text)
 
 
 def _tool(tool_id: int) -> dict:
@@ -171,8 +188,15 @@ def tool_detail(request: Request, tool_id: int):
     tool = _tool(tool_id)
     with get_db() as conn:
         items = loans.find(conn, "l.tool_id = ?", (tool_id,), "l.start_date DESC, l.id DESC")
+        damage = defects.history(conn, tool_id)
+        queue = waiting.entries(conn, tool_id)
+        contacts = conn.execute("SELECT name FROM contacts ORDER BY name COLLATE NOCASE").fetchall()
+        in_sets = conn.execute("SELECT s.* FROM toolsets s JOIN toolset_tools m ON m.toolset_id = s.id "
+                               "WHERE m.tool_id = ? ORDER BY s.name", (tool_id,)).fetchall()
     done = ("returned", "canceled")
-    return page(request, "tool.html", tool=tool,
+    return page(request, "tool.html", tool=tool, queue=queue, contacts=contacts, in_sets=in_sets,
+                defect=next((d for d in damage if not d["fixed_at"]), None),
+                repairs=[d for d in damage if d["fixed_at"]],
                 current=[l for l in items if l["state"] not in (*done, "planned")],
                 planned=[l for l in reversed(items) if l["state"] == "planned"],
                 history=[l for l in items if l["state"] in done])
@@ -219,10 +243,45 @@ def delete_tool(tool_id: int):
     with get_db(write=True) as conn:
         pictures = [r[0] for r in conn.execute("SELECT filename FROM loan_photos p JOIN loans l ON l.id = p.loan_id "
                                                "WHERE l.tool_id = ?", (tool_id,))]
+        pictures += [r[0] for r in conn.execute("SELECT photo_filename FROM defects WHERE tool_id = ?", (tool_id,))]
         conn.execute("DELETE FROM tools WHERE id = ?", (tool_id,))
     for name in (tool["photo_filename"], *pictures):
         photos.delete(name)
     return go("/tools?status=archived", f"{tool['name']} endgültig gelöscht.")
+
+
+@router.post("/tools/{tool_id:int}/defect")
+async def report_defect(request: Request, tool_id: int, note: str = Form(""), photo: UploadFile | None = File(None),
+                        next: str = Form("")):
+    picture = await photos.store(photo)
+    with get_db(write=True) as conn:
+        tool = defects.report(conn, tool_id, note, picture, request.state.user["id"])
+        planned = defects.reserved(conn, tool_id)
+    text = f"{tool['name']} ist bis zur Reparatur gesperrt."
+    if planned:
+        text += f" Achtung: für {planned[0]['contact_name']} reserviert."
+    return go(safe_path(next, f"/tools/{tool_id}"), text, undo=f"/tools/{tool_id}/fixed")
+
+
+@router.post("/tools/{tool_id:int}/fixed")
+async def repaired(tool_id: int, note: str = Form("")):
+    with get_db(write=True) as conn:
+        tool = defects.fix(conn, tool_id, note)
+    return go(f"/tools/{tool_id}", f"{tool['name']} ist wieder verleihbar.{await waiting.announce([tool_id])}")
+
+
+@router.post("/tools/{tool_id:int}/wait")
+def join_waitlist(request: Request, tool_id: int, contact_name: str = Form(""), notes: str = Form("")):
+    with get_db(write=True) as conn:
+        entry = waiting.add(conn, tool_id, contact_name, notes, request.state.user["id"])
+    return go(f"/tools/{tool_id}", f"{entry['contact_name']} steht auf der Warteliste.", undo=f"/waitlist/{entry['id']}/remove")
+
+
+@router.post("/waitlist/{entry_id:int}/remove")
+def leave_waitlist(entry_id: int, next: str = Form("/")):
+    with get_db(write=True) as conn:
+        waiting.finish(conn, entry_id)
+    return go(safe_path(next), "Von der Warteliste genommen.")
 
 
 @router.get("/export.csv")

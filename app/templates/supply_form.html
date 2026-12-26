@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Material – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<h1>{{ item.name + ' bearbeiten' if item else 'Material anlegen' }}</h1>
+{% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ '/supplies/%d'|format(item.id) if item else '/supplies' }}" enctype="multipart/form-data" class="form">
+  <div class="field"><label for="name">Name</label><input id="name" name="name" required maxlength="120" value="{{ values.name or '' }}" placeholder="z. B. Dübel 8 mm"></div>
+  <div class="pair field"><div><label for="quantity">Menge</label><input id="quantity" name="quantity" inputmode="decimal" required value="{{ values.quantity or '' }}"></div>
+    <div><label for="unit">Einheit</label><input id="unit" name="unit" list="units" maxlength="20" value="{{ values.unit or '' }}"><datalist id="units">{% for u in units %}<option value="{{ u }}"></option>{% endfor %}</datalist></div></div>
+  <div class="field"><label for="minimum">Warnen ab</label><input id="minimum" name="minimum" inputmode="decimal" value="{{ values.minimum or '' }}">
+    <p class="help">Sind nur noch so viele da, landet es auf der Einkaufsliste und kommt per Telegram. Leer lassen für keine Warnung.</p></div>
+  <div class="field"><label for="location">Lagerort</label>{{ ui.path_input('location', 'location', values.location, paths) }}</div>
+  <div class="field"><label for="photo">Foto</label><input id="photo" type="file" name="photo" accept="image/*"></div>
+  <div class="field"><label for="notes">Notiz</label><textarea id="notes" name="notes" rows="2" placeholder="Hersteller, Bestellnummer">{{ values.notes or '' }}</textarea></div>
+  <div class="actions"><button class="btn btn-big" type="submit">Speichern</button><a class="btn btn-quiet" href="{{ '/supplies/%d'|format(item.id) if item else '/supplies' }}">Abbrechen</a></div>
+</form>
+{% if item %}<div class="danger-zone">{{ ui.post('/supplies/%d/delete'|format(item.id), 'Material löschen', 'btn btn-danger', 'Material löschen?') }}</div>{% endif %}
+</div>
+{% endblock %}

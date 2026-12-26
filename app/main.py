@@ -13,7 +13,8 @@ from starlette.exceptions import HTTPException
 from . import auth, config, photos, reminders, telegram_bot
 from .db import get_db, get_settings, init_db
 from .errors import RuleError
-from .routes import account, borrowed, calendar, contacts, labels, loans, locations, settings, tools
+from .routes import (account, borrowed, calendar, contacts, labels, loans, locations, scan, settings, supplies, tools,
+                     toolsets)
 from .web import page
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -41,11 +42,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="ToolTracker", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=str(config.APP_DIR / "static")), name="static")
-for module in (account, borrowed, calendar, loans, tools, locations, contacts, labels, settings):
+for module in (account, borrowed, calendar, loans, tools, locations, contacts, labels, scan, supplies, toolsets, settings):
     app.include_router(module.router)
 
 
-PUBLIC = ("/static/", "/invite/")
+PUBLIC = ("/static/", "/invite/", "/calendar/")  # Kalender-Apps weisen sich über den geheimen Link aus
 PUBLIC_PAGES = {"/login", "/login/code", "/login/enroll", "/setup", "/healthz"}
 KEY_PATHS = {"/api/summary", "/reminders/test"}
 
@@ -99,7 +100,7 @@ async def guard(request: Request, call_next):
 
 
 def _wants_json(request: Request) -> bool:
-    return request.url.path.startswith(("/api/", "/reminders/", "/settings/test"))
+    return request.url.path.startswith(("/api/", "/reminders/", "/settings/test", "/scan/item"))
 
 
 @app.exception_handler(RuleError)

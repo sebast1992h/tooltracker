@@ -10,6 +10,7 @@
   {% if loan.returned_at and loan.returned_at != loan.due_date %}<div><dt>Ausgemacht</dt><dd>{{ loan.due_date|datum }}</dd></div>{% endif %}
   {% if loan.created_by_name %}<div><dt>Verliehen</dt><dd>von {{ loan.created_by_name }}</dd></div>{% endif %}
   {% if loan.returned_by_name %}<div><dt>Angenommen</dt><dd>von {{ loan.returned_by_name }}</dd></div>{% endif %}
+  {% if loan.passed_to %}<div><dt>Danach</dt><dd><a href="/loans/{{ loan.passed_to }}">direkt weitergegeben</a></dd></div>{% endif %}
   {% if loan.accessory_list %}<div><dt>Zubehör</dt><dd>{{ loan.accessory_list|join(', ') }}</dd></div>{% endif %}
   {% if missing %}<div><dt>Es fehlte</dt><dd class="status-overdue">{{ missing|join(', ') }}</dd></div>{% endif %}
   {% if loan.notes %}<div><dt>Notiz</dt><dd>{{ loan.notes }}</dd></div>{% endif %}

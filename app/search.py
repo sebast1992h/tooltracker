@@ -2,7 +2,7 @@
 import re
 import unicodedata
 
-from . import loans, locations
+from . import defects, loans, locations
 
 
 def normalize(text: str) -> str:
@@ -69,11 +69,16 @@ def tools(conn, query: str = "", archived: bool = False) -> list[dict]:
         if not best or (best["state"] == "planned" and
                         (loan["state"] != "planned" or loan["start_date"] < best["start_date"])):
             by_tool[loan["tool_id"]] = loan
+    broken = defects.open_defects(conn)
+    waiting = dict(conn.execute("SELECT tool_id, COUNT(*) FROM waitlist WHERE done_at IS NULL GROUP BY tool_id").fetchall())
     terms = words(query)
     found = []
     for row in conn.execute(f"SELECT * FROM tools WHERE archived_at IS {'NOT ' if archived else ''}NULL"):
         tool = dict(row, loan=by_tool.get(row["id"]), path=paths.get(row["location_id"], ""))
         tool["away"] = bool(tool["loan"]) and tool["loan"]["state"] != "planned"
+        tool["defect"] = broken.get(row["id"])
+        tool["waiting"] = waiting.get(row["id"], 0)
+        tool["usable"] = not tool["away"] and not tool["defect"] and not tool["archived_at"]
         tool["score"] = score(terms, [
             (5, tool["name"]), (3, tool["category"]), (3, tool["path"]),
             (3, tool["loan"]["contact_name"] if tool["loan"] else ""), (2, tool["notes"]),

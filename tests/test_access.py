@@ -38,6 +38,9 @@ def test_everything_is_closed_without_login(visitor):
             continue
         for method in getattr(route, "methods", None) or ["GET"]:
             response = visitor.request(method, path, follow_redirects=False)
+            if path == "/calendar/1.ics":  # eigener Schutz über den geheimen Link
+                assert response.status_code in (404, 405)
+                continue
             closed = response.status_code == 401 or \
                 (response.status_code == 303 and response.headers["location"].startswith("/login"))
             assert closed, (method, path, response.status_code)

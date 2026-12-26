@@ -4,12 +4,26 @@ import re
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Request
+from fastapi.responses import PlainTextResponse, Response
 
-from .. import borrowed, dates, loans
+from .. import auth, borrowed, calendar_feed, dates, loans
 from ..db import get_db
-from ..web import page
+from ..web import base_url, page
 
 router = APIRouter()
+
+
+@router.get("/calendar/{token}.ics")
+def subscription(request: Request, token: str):
+    """Abo für Kalender-Apps. Sie können sich nicht anmelden, deshalb schützt der geheime Link."""
+    with get_db() as conn:
+        user = conn.execute("SELECT id FROM users WHERE calendar_hash = ? AND calendar_hash != '' AND disabled_at IS NULL",
+                            (auth.digest(token),)).fetchone()
+        if not user:
+            return PlainTextResponse("Dieser Kalender-Link gilt nicht mehr.", status_code=404)
+        text = calendar_feed.build(conn, base_url(request))
+    return Response(text, media_type="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": 'inline; filename="tooltracker.ics"'})
 
 
 @router.get("/calendar")

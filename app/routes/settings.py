@@ -6,7 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 
-from .. import auth, backup, config, loans, notify, reminders
+from .. import auth, backup, config, defects, loans, notify, reminders, supplies
 from ..db import get_db, get_settings, save_settings
 from ..errors import RuleError
 from ..web import go, page
@@ -111,11 +111,15 @@ def api_summary():
     with get_db() as conn:
         items = loans.open_loans(conn)
         total = conn.execute("SELECT COUNT(*) FROM tools WHERE archived_at IS NULL").fetchone()[0]
+        broken = len(defects.open_defects(conn))
+        low = [{"name": i["name"], "amount": i["amount"]} for i in supplies.all_items(conn) if i["low"]]
     states = [l["state"] for l in items]
     return {
         "total_tools": total,
         "loaned_count": len(states) - states.count("planned"),
         "overdue_count": states.count("overdue"),
         "planned_count": states.count("planned"),
+        "defect_count": broken,
+        "low_supplies": low,
         "active_loans": items,
     }

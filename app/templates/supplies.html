@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Material – ToolTracker{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Material</h1><a class="btn" href="/supplies/new">Anlegen</a></div>
+{{ ui.subnav('/supplies') }}
+{% if low %}<h2>Einkaufsliste</h2>
+<ul class="rows">{% for s in low %}<li><a class="cover grow" href="/supplies/{{ s.id }}">{{ s.name }}</a><span class="status status-overdue">{{ 'Leer' if s.empty else 'Noch ' + s.amount }}</span></li>{% endfor %}</ul>
+<div class="actions gap"><button class="btn btn-quiet" type="button" data-copy="{{ shopping }}">Liste kopieren</button></div>
+<h2>Alles</h2>{% endif %}
+{% if items %}<ul class="rows">{% for s in items %}<li>{% if s.photo_filename %}{{ ui.thumb(s.photo_filename) }}{% endif %}<a class="cover grow" href="/supplies/{{ s.id }}">{{ s.name }}<br><span class="muted">{{ s.path or 'Ohne Lagerort' }}</span></a><span class="{{ 'status-overdue' if s.low else 'muted' }}">{{ s.amount }}</span></li>{% endfor %}</ul>
+{% else %}<div class="empty"><p>Hier behältst du Schrauben, Dübel oder Sägeblätter im Blick und siehst rechtzeitig, was knapp wird.</p><a class="btn" href="/supplies/new">Erstes Material anlegen</a></div>{% endif %}
+{% if items %}<p class="gap"><a href="/labels?supply=all">QR-Etiketten für das Material</a></p>{% endif %}
+{% endblock %}

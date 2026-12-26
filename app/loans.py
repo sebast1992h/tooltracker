@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta
 import uuid
 from typing import Optional
 
-from . import dates, locations
+from . import dates, defects, locations
 from .phone import split_phone
 from .errors import RuleError
 
@@ -123,8 +123,12 @@ def create(conn, tool_id: int, contact_name: str, start, due,
     tool = conn.execute("SELECT * FROM tools WHERE id = ?", (tool_id,)).fetchone()
     if not tool or tool["archived_at"]:
         raise RuleError("Dieses Werkzeug gibt es nicht mehr im Bestand.")
+    defects.require_usable(conn, tool_id, tool["name"])
     check_free(conn, tool_id, start, due)
     contact_id = contact_id_for(conn, contact_name, contact_info)
+    if start <= date.today():  # Wer es jetzt bekommt, wartet nicht mehr
+        conn.execute("UPDATE waitlist SET done_at = ? WHERE tool_id = ? AND contact_id = ? AND done_at IS NULL",
+                     (date.today().isoformat(), tool_id, contact_id))
     loan_id = conn.execute(
         "INSERT INTO loans (tool_id, contact_id, start_date, due_date, reminder_days, notes, "
         "created_at, created_by, accessories, batch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -173,6 +177,28 @@ def give_back(conn, loan_id: int, user_id: Optional[int] = None, missing: Option
     conn.execute("UPDATE loans SET returned_at = ?, returned_by = ?, missing = ? WHERE id = ?",
                  (date.today().isoformat(), user_id, "\n".join(missing or []), loan_id))
     return get(conn, loan_id)
+
+
+def pass_on(conn, loan_id: int, contact_name: str, due, user_id: Optional[int] = None,
+            missing: Optional[list[str]] = None, contact_info: str = "") -> tuple[dict, dict]:
+    """Direkt an die nächste Person weitergeben: alter Verleih endet, neuer beginnt."""
+    old = _require_open(conn, loan_id)
+    if " ".join(contact_name.split()).casefold() == old["contact_name"].casefold():
+        raise RuleError(f"{old['contact_name']} hat es schon. Ändere stattdessen das Rückgabedatum.")
+    old = give_back(conn, loan_id, user_id, missing)
+    there = [a for a in old["accessory_list"] if a not in (missing or [])]
+    new = create(conn, old["tool_id"], contact_name, date.today(), due, contact_info, "", user_id, there)
+    conn.execute("UPDATE loans SET passed_to = ? WHERE id = ?", (new["id"], loan_id))
+    return get(conn, loan_id), new
+
+
+def undo_pass_on(conn, new_id: int) -> dict:
+    old = conn.execute("SELECT id FROM loans WHERE passed_to = ?", (new_id,)).fetchone()
+    if not old:
+        raise RuleError("Diese Weitergabe lässt sich nicht mehr rückgängig machen.")
+    cancel(conn, new_id)
+    conn.execute("UPDATE loans SET passed_to = NULL WHERE id = ?", (old["id"],))
+    return reopen(conn, old["id"])
 
 
 def cancel(conn, loan_id: int) -> dict:

@@ -258,3 +258,35 @@ td a { color: inherit; font-weight: 600; }
 .hint .code { margin: .5rem 0; }
 .hint .btn { background: var(--surface); }
 .help + .btn, .form + .btn { margin-top: .75rem; }
+
+/* Unterseiten, Menüs, Scanner, Material */
+.subnav { display: flex; gap: .25rem; overflow-x: auto; margin: 0 -1rem 1rem; padding: 0 1rem; scrollbar-width: none; }
+.subnav a { padding: .55rem .8rem; border-radius: 6px; text-decoration: none; font-weight: 500; color: var(--muted); white-space: nowrap; min-height: 2.75rem; }
+.subnav a[aria-current] { background: var(--paint-soft); color: var(--paint); font-weight: 600; }
+.scan-link { color: var(--paint); display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex: none; margin-right: -.4rem; border-radius: 6px; }
+.scan-link[aria-current] { background: var(--paint-soft); }
+.menu { position: relative; }
+.menu summary { list-style: none; padding: .4rem .8rem; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu > div { position: absolute; z-index: 5; right: 0; top: calc(100% + .3rem); min-width: 13rem; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 26px rgb(0 0 0 / .28); padding: .3rem; }
+.menu > div a, .menu > div button { display: flex; align-items: center; width: 100%; min-height: 2.75rem; padding: 0 .8rem; border: 0; background: none; border-radius: 5px; color: var(--ink); font: 500 1.05rem Barlow, sans-serif; text-decoration: none; text-align: left; cursor: pointer; }
+.menu > div a:hover, .menu > div button:hover { background: var(--paint-soft); }
+.fold { margin-top: 1rem; border-top: 1px solid var(--line); }
+.ready { margin-bottom: 1rem; border: 2px solid var(--paint); }
+.ready a:not(.btn) { color: var(--paint); text-decoration: underline; }
+.plain { border: 0; padding: 0; margin-inline: 0; }
+.plain legend { font-weight: 600; padding: 0; }
+.amount { font: 700 2.6rem/1.1 "Barlow Semi Condensed", Barlow, sans-serif; margin-bottom: .25rem; }
+.viewfinder { position: relative; border-radius: 8px; overflow: hidden; background: #000; margin-bottom: 1rem; }
+.viewfinder video { width: 100%; max-height: 60vh; object-fit: cover; display: block; }
+.viewfinder::after { content: ""; position: absolute; inset: 18% 22%; border: 3px solid #F4C20D; border-radius: 10px; pointer-events: none; }
+[data-flash] { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: .7rem 1rem; background: #1F5C4A; color: #fff; font-weight: 600; opacity: 0; }
+[data-flash].on { animation: scanned 1.6s; }
+@keyframes scanned { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.file-btn { cursor: pointer; }
+.file-btn:focus-within { outline: 3px solid var(--paint); outline-offset: 2px; }
+[hidden] { display: none !important; }
+@media (min-width: 48rem) { .scan-link { margin: 0; } .bulk { grid-template-columns: 1fr 1fr 1fr; } }
+[data-list] .icon-btn { font-size: 1.6rem; }
+.bulk > .actions { grid-column: 1 / -1; }
+@media (max-width: 47.99rem) { .bulk { max-height: 45vh; overflow-y: auto; } }

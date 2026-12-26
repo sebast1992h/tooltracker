@@ -9,10 +9,14 @@
   <div>
     <h1>{{ tool.name }}</h1>
     {% if tool.archived_at %}<p class="alert">Dieses Werkzeug liegt im Archiv.</p>{% endif %}
+    {% if defect %}<div class="alert"><p><b>Defekt</b> seit {{ defect.reported_at|datum }}{% if defect.reported_by_name %}, gemeldet von {{ defect.reported_by_name }}{% endif %}</p>
+    {% if defect.note %}<p class="pre">{{ defect.note }}</p>{% endif %}
+    {% if defect.photo_filename %}<div class="photos"><a href="/uploads/{{ defect.photo_filename }}"><img src="/uploads/thumbs/{{ defect.photo_filename }}" alt="Foto vom Schaden"></a></div>{% endif %}</div>{% endif %}
     <dl class="facts">
       <div><dt>Lagerort</dt><dd>{% if tool.path %}<a href="/locations/{{ tool.location_id }}">{{ tool.path }}</a>{% else %}Nicht angegeben{% endif %}</dd></div>
       {% if tool.category %}<div><dt>Kategorie</dt><dd><a href="/tools?category={{ tool.category|urlencode }}">{{ tool.category }}</a></dd></div>{% endif %}
       {% if tool.accessories %}<div><dt>Zubehör</dt><dd class="pre">{{ tool.accessories }}</dd></div>{% endif %}
+      {% if in_sets %}<div><dt>Im Set</dt><dd>{% for s in in_sets %}<a href="/sets/{{ s.id }}">{{ s.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</dd></div>{% endif %}
       {% if tool.notes %}<div><dt>Notiz</dt><dd class="pre">{{ tool.notes }}</dd></div>{% endif %}
     </dl>
     <div class="actions">
@@ -20,7 +24,8 @@
         {{ ui.post('/tools/%d/restore'|format(tool.id), 'Zurück in den Bestand') }}
         {{ ui.post('/tools/%d/delete'|format(tool.id), 'Endgültig löschen', 'btn btn-danger', 'Werkzeug, Foto und die ganze Verleih-Historie endgültig löschen?') }}
       {% else %}
-        <a class="btn" href="/loans/new?tool={{ tool.id }}&amp;next={{ path|urlencode }}">{{ 'Reservieren' if current else 'Verleihen' }}</a>
+        {% if defect %}{{ ui.post('/tools/%d/fixed'|format(tool.id), 'Repariert') }}
+        {% else %}<a class="btn" href="/loans/new?tool={{ tool.id }}&amp;next={{ path|urlencode }}">{{ 'Reservieren' if current else 'Verleihen' }}</a>{% endif %}
         <a class="btn btn-quiet" href="/tools/{{ tool.id }}/edit">Bearbeiten</a>
         <a class="btn btn-quiet" href="/labels?ids={{ tool.id }}">QR-Etikett</a>
       {% endif %}
@@ -29,8 +34,23 @@
 </div>
 {% if current %}<h2>Gerade verliehen</h2><ul class="loans">{% for l in current %}{{ ui.loan_card(l, 'contact') }}{% endfor %}</ul>{% endif %}
 {% if planned %}<h2>Reserviert</h2><ul class="loans">{% for l in planned %}{{ ui.loan_card(l, 'contact') }}{% endfor %}</ul>{% endif %}
+{% if queue %}<h2>Warteliste</h2><ul class="rows">{% for w in queue %}<li><span class="grow">{{ loop.index }}. {{ w.contact_name }}{% if w.notes %} <span class="muted">({{ w.notes }})</span>{% endif %}<br><span class="muted">seit {{ w.created_at|datum }}</span></span>
+<span class="actions">{% if not current and not defect %}<a class="btn" href="/loans/new?tool={{ tool.id }}&amp;contact={{ w.contact_name|urlencode }}&amp;next={{ path|urlencode }}">Verleihen</a>{% endif %}{{ ui.post('/waitlist/%d/remove'|format(w.id), 'Entfernen', 'btn btn-quiet') }}</span></li>{% endfor %}</ul>{% endif %}
+{% if not tool.archived_at and (current or defect or queue) %}
+<details class="fold"><summary>Jemanden vormerken</summary>
+<form method="post" action="/tools/{{ tool.id }}/wait" class="form narrow-left">
+  <div class="field"><label for="wait-name">Wer möchte es als Nächstes?</label><input id="wait-name" name="contact_name" list="wait-list" required autocomplete="off"><datalist id="wait-list">{% for c in contacts %}<option value="{{ c.name }}"></option>{% endfor %}</datalist></div>
+  <div class="field"><label for="wait-notes">Notiz</label><input id="wait-notes" name="notes" placeholder="z. B. nur am Wochenende"></div>
+  <button class="btn" type="submit">Vormerken</button></form></details>{% endif %}
+{% if not tool.archived_at %}
+<details class="fold"><summary>{{ 'Schaden ergänzen' if defect else 'Defekt melden' }}</summary>
+<form method="post" action="/tools/{{ tool.id }}/defect" enctype="multipart/form-data" class="form narrow-left">
+  <div class="field"><label for="defect-note">Was ist kaputt?</label><textarea id="defect-note" name="note" rows="2" required></textarea></div>
+  <div class="field"><label for="defect-photo">Foto</label><input id="defect-photo" type="file" name="photo" accept="image/*"></div>
+  <button class="btn btn-danger" type="submit">{{ 'Ergänzen' if defect else 'Defekt melden und sperren' }}</button></form></details>{% endif %}
 <h2>Frühere Verleihe</h2>
 {% if history %}{{ ui.history(history, 'contact') }}{% else %}<p class="muted">Bisher keine.</p>{% endif %}
+{% if repairs %}<h2>Reparaturen</h2><ul class="history">{% for d in repairs %}<li><span class="grow">{{ d.note or 'Ohne Beschreibung' }}</span><span class="muted">{{ d.reported_at|datum }} bis {{ d.fixed_at|datum }}</span></li>{% endfor %}</ul>{% endif %}
 {% if not tool.archived_at %}
 <div class="danger-zone">{{ ui.post('/tools/%d/archive'|format(tool.id), 'Ins Archiv legen', 'btn btn-quiet') }}
 <p class="help">Für verkaufte oder kaputte Werkzeuge. Die Historie bleibt erhalten.</p></div>

@@ -10,7 +10,7 @@ import time
 from datetime import date, timedelta
 from typing import Optional
 
-from . import dates, loans, notify, search
+from . import dates, defects, loans, notify, search, supplies, toolsets, waiting
 from .db import get_db
 from .errors import RuleError
 
@@ -22,13 +22,15 @@ DURATION = rf"(?:für\s+)?(?:\d+|{'|'.join(NUMBERS)})\s+{UNIT}|bis\s+.+|morgen|�
 SHORT = re.compile(rf"^(?:verleihe?\s+)?(?P<tool>.+)\s+an\s+(?P<who>.+?)(?:\s*,\s*|\s+)(?P<due>{DURATION})\.?$", re.I)
 SHORT_OPEN = re.compile(r"^(?:verleihe?\s+)?(?P<tool>.+)\s+an\s+(?P<who>.+)$", re.I)
 RETURN = re.compile(r"^(?:zurück|rückgabe)[:\s]+(.+)$|^(.+?)\s+(?:ist\s+)?(?:wieder\s+)?(?:zurück|da)[.!]?$", re.I)
+DEFECT = re.compile(r"^(.+?)\s+(?:ist\s+)?(?:defekt|kaputt)(?:\s*[:,.]\s*(.*))?$", re.I)
 LIST = re.compile(r"^(?:/verliehen|(?:was|wer)\b.*(?:verliehen|hat|geliehen).*|verliehen\??|liste)$", re.I)
 
 HELP = ("Schreib einfach den Namen eines Werkzeugs, zum Beispiel <b>Bohrhammer</b>. "
         "Ich sage dir, wo es ist, und du kannst es gleich verleihen.\n\n"
         "Kurzform: <b>Bohrhammer an Thomas, 14 Tage</b>\n"
         "Rückgabe: <b>Bohrhammer zurück</b>\n"
-        "Übersicht: /verliehen\nAbbrechen: /abbrechen")
+        "Kaputt: <b>Bohrhammer defekt: Kabel gebrochen</b>\n"
+        "Übersicht: /verliehen\nWas fehlt an Material: /einkaufen\nAbbrechen: /abbrechen")
 
 
 def add_months(start: date, count: int) -> date:
@@ -125,6 +127,10 @@ async def on_message(chat_id, user: dict, text: str) -> None:
         await say(chat_id, "Abgebrochen. Es wurde nichts gespeichert.")
     elif LIST.match(text):
         await show_loans(chat_id)
+    elif text.lower() in ("/einkaufen", "einkaufen", "einkaufsliste"):
+        await show_shopping(chat_id)
+    elif match := DEFECT.match(text):
+        await report_defect(chat_id, user, match[1], match[2] or "")
     elif match := SHORT.match(text):
         due = parse_due(match["due"])
         fresh = {"query": match["tool"], "who": match["who"].strip(" ,")}
@@ -158,6 +164,39 @@ async def show_loans(chat_id) -> None:
     await say(chat_id, "\n".join(lines), rows([button(l["tool_name"], f"t:{l['tool_id']}") for l in items[:20]]))
 
 
+async def show_shopping(chat_id) -> None:
+    with get_db() as conn:
+        low = [i for i in supplies.all_items(conn) if i["low"]]
+    await say(chat_id, "🛒 Wird knapp:\n" + "\n".join(
+        f"<b>{e(i['name'])}</b>: {'leer' if i['empty'] else 'noch ' + e(i['amount'])}" for i in low[:40])
+        if low else "Vom Material ist genug da.")
+
+
+async def report_defect(chat_id, user: dict, query: str, note: str) -> None:
+    store(chat_id, None)
+    with get_db() as conn:
+        found = search.tools(conn, query)
+    exact = [t for t in found if search.normalize(t["name"]) == search.normalize(query)]
+    if len(exact or found) != 1:
+        await say(chat_id, f"„{e(query)}“ finde ich nicht im Bestand." if not found else
+                  "Das passt auf mehrere Werkzeuge. Schreib den ganzen Namen: "
+                  + e(", ".join(t["name"] for t in found[:8])))
+        return
+    with get_db(write=True) as conn:
+        tool = defects.report(conn, (exact or found)[0]["id"], note, "", user["id"])
+        planned = defects.reserved(conn, tool["id"])
+    await say(chat_id, defect_text(tool["name"], note, planned), [[button("✅ Repariert", f"fixed:{tool['id']}")]])
+
+
+def defect_text(name: str, note: str, planned: list[dict]) -> str:
+    text = f"🛠 <b>{e(name)}</b> ist als defekt gemeldet und bis zur Reparatur gesperrt."
+    if note:
+        text += f"\n<i>{e(note)}</i>"
+    for loan in planned:
+        text += f"\nAchtung: ab {dates.spoken(loan['start_date'])} für {e(loan['contact_name'])} reserviert."
+    return text
+
+
 async def show_away(chat_id, loan: dict, edit: int = 0) -> None:
     await say(chat_id, f"<b>{e(loan['tool_name'])}</b> ist {dates.since(loan['start_date'])} bei "
                        f"<b>{e(loan['contact_name'])}</b>. {loan['status_label']}.", notify.loan_buttons(loan["id"]), edit)
@@ -177,6 +216,7 @@ async def give_back(chat_id, user: dict, query: str) -> None:
             loan = loans.give_back(conn, away[0]["loan"]["id"], user["id"])
         await say(chat_id, returned_text(loan), [[button("Rückgängig", f"reopen:{loan['id']}")]])
         await notify.send_webhook("loan_returned", loan)
+        await waiting.announce([loan["tool_id"]])
 
 
 def returned_text(loan: dict) -> str:
@@ -193,9 +233,23 @@ async def on_choice(chat_id, user: dict, data: str, message_id: int) -> None:
         store(chat_id, None)
         await say(chat_id, "Abgebrochen. Es wurde nichts gespeichert.", edit=message_id)
         return
-    if kind == "t":
+    if kind == "p":
+        with get_db() as conn:
+            loan = loans.get(conn, int(value))
+        if not loan or loan["state"] in ("returned", "canceled", "planned"):
+            await say(chat_id, "Dieser Verleih ist schon abgeschlossen.", edit=message_id)
+            return
+        state = {"tool": loan["tool_id"], "passing": loan["id"]}
+    elif kind == "w":
+        with get_db() as conn:
+            entry = next((w for w in waiting.entries(conn) if w["id"] == int(value)), None)
+        if not entry:
+            await say(chat_id, "Diese Vormerkung gibt es nicht mehr.", edit=message_id)
+            return
+        state = {"tool": entry["tool_id"], "who": entry["contact_name"], "who_ok": True}
+    elif kind == "t":
         state = {k: v for k, v in state.items() if k in ("who", "who_ok", "due")} | {"tool": int(value)}
-    elif not state.get("tool"):
+    elif not state.get("tool") and not state.get("set"):
         await say(chat_id, "Diese Auswahl ist abgelaufen. Schreib den Werkzeugnamen noch einmal.", edit=message_id)
         return
     elif kind == "c":
@@ -219,6 +273,24 @@ async def advance(chat_id, user: dict, state: dict, edit: int = 0) -> None:
         contacts = conn.execute(
             "SELECT c.id, c.name FROM contacts c LEFT JOIN loans l ON l.contact_id = c.id "
             "GROUP BY c.id ORDER BY MAX(l.id) DESC").fetchall()
+        whole = toolsets.by_name(conn, state.get("query", "")) if not state.get("tool") else None
+    if whole:
+        state["set"] = whole["id"]
+        state.pop("query")
+    if state.get("set"):
+        with get_db() as conn:
+            whole = toolsets.get(conn, state["set"])
+        if not whole or not whole["ready"]:
+            store(chat_id, None)
+            await say(chat_id, f"Aus dem Set <b>{e(whole['name'])}</b> ist gerade nichts da." if whole and whole["tools"]
+                      else "Dieses Set ist leer.", edit=edit)
+            return
+        title = f"Set <b>{e(whole['name'])}</b>"
+        ids = [t["id"] for t in whole["ready"]]
+        without = f"\nNicht dabei: {e(', '.join(toolsets.why_blocked(t) for t in whole['blocked']))}" if whole["blocked"] else ""
+        intro = f"{title}: {e(', '.join(t['name'] for t in whole['ready']))}.{without}\n"
+        await finish_dialog(chat_id, user, state, contacts, title, ids, intro, edit, without)
+        return
     if not state.get("tool"):
         query = state.pop("query", "")
         exact = [t for t in tools if search.normalize(t["name"]) == search.normalize(query)]
@@ -241,13 +313,32 @@ async def advance(chat_id, user: dict, state: dict, edit: int = 0) -> None:
         store(chat_id, None)
         await say(chat_id, "Dieses Werkzeug gibt es nicht mehr im Bestand.", edit=edit)
         return
-    if tool["away"]:
+    if tool["defect"]:
+        store(chat_id, None)
+        await say(chat_id, defect_text(tool["name"], tool["defect"]["note"], []),
+                  [[button("✅ Repariert", f"fixed:{tool['id']}")]], edit)
+        return
+    if tool["away"] and not state.get("passing"):
         store(chat_id, None)
         await show_away(chat_id, tool["loan"], edit)
         return
-
-    # 2. An wen?
     title = f"<b>{e(tool['name'])}</b>"
+    if state.get("passing"):
+        intro = f"{title} weitergeben.\n"
+        with get_db() as conn:  # Wer es schon hat, steht nicht zur Wahl, wer wartet, steht vorn
+            holder = tool["loan"]["contact_id"] if tool["away"] else 0
+            queue = [w["contact_id"] for w in waiting.entries(conn, tool["id"])]
+        contacts = sorted((c for c in contacts if c["id"] != holder), key=lambda c: c["id"] not in queue)
+    elif look or edit:
+        intro = f"{title}" + (f" liegt hier: {e(tool['path'])}." if tool["path"] else " ist da.") + "\n"
+    else:
+        intro = f"{title}: "
+    await finish_dialog(chat_id, user, state, contacts, title, [tool["id"]], intro, edit)
+
+
+async def finish_dialog(chat_id, user: dict, state: dict, contacts, title: str, ids: list[int], intro: str, edit: int,
+                        extra: str = "") -> None:
+    # 2. An wen?
     if state.get("who") and not state.get("who_ok"):
         wanted = state["who"].casefold()
         same = [c for c in contacts if c["name"].casefold() == wanted]
@@ -263,9 +354,8 @@ async def advance(chat_id, user: dict, state: dict, edit: int = 0) -> None:
             return
     if not state.get("who"):
         store(chat_id, {**state, "ask": "who"})
-        place = f" liegt hier: {e(tool['path'])}." if tool["path"] else " ist da."
-        intro = f"{title}{place}\n" if look or edit else f"{title}: "
-        await say(chat_id, f"{intro}An wen verleihen? Wähle aus oder schreib den Namen.",
+        verb = "An wen?" if state.get("passing") else "An wen verleihen?"
+        await say(chat_id, f"{intro}{verb} Wähle aus oder schreib den Namen.",
                   rows([button(c["name"], f"c:{c['id']}") for c in contacts[:6]]) + [CANCEL], edit)
         return
 
@@ -281,12 +371,24 @@ async def advance(chat_id, user: dict, state: dict, edit: int = 0) -> None:
     # 4. Speichern
     store(chat_id, None)
     try:
+        old = None
         with get_db(write=True) as conn:
-            loan = loans.create(conn, tool["id"], state["who"], date.today(), state["due"], user_id=user["id"])
+            if state.get("passing"):
+                old, new = loans.pass_on(conn, state["passing"], state["who"], state["due"], user["id"])
+                created = [new]
+            else:
+                created = loans.create_many(conn, ids, contact_name=state["who"], start=date.today(), due=state["due"],
+                                            user_id=user["id"])
     except RuleError as exc:
         await say(chat_id, e(str(exc)), edit=edit)
         return
+    loan = created[0]
+    parts = [a for item in created for a in item["accessory_list"]]
+    undo = f"unpass:{loan['id']}" if old else f"cancel:{','.join(str(item['id']) for item in created[:8])}"
+    if old:
+        await notify.send_webhook("loan_returned", old)
     await say(chat_id, f"✅ {title} ist bis {dates.spoken(loan['due_date'])} bei <b>{e(loan['contact_name'])}</b>."
-              + (f"\nMitgeben: {e(', '.join(loan['accessory_list']))}" if loan["accessory_list"] else ""),
-              [[button("Rückgängig", f"cancel:{loan['id']}")]], edit)
-    await notify.send_webhook("loan_created", loan)
+              + (f"\nMitgeben: {e(', '.join(parts))}" if parts else "") + extra,
+              [[button("Rückgängig", undo)]] if len(created) <= 8 else None, edit)
+    for item in created:
+        await notify.send_webhook("loan_created", item)

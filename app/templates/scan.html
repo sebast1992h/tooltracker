@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Scannen – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow" data-scanner>
+<h1>Scannen</h1>
+<div class="viewfinder" data-view hidden><video playsinline muted data-video></video><p data-flash></p></div>
+<p class="hint" data-status role="status">Halte die Kamera nacheinander auf die Etiketten. Was du scannst, sammelt sich hier.</p>
+<div class="actions gap"><button class="btn" type="button" data-start>Kamera starten</button>
+  <label class="btn btn-quiet file-btn">Foto auswerten<input class="sr-only" type="file" accept="image/*" capture="environment" data-photo-scan></label></div>
+<form method="post" action="/tools/bulk" class="form" data-collected hidden>
+  <input type="hidden" name="next" value="/scan">
+  <h2><span data-scan-count></span></h2>
+  <ul class="rows" data-list></ul>
+  <div class="actions gap"><button class="btn" formaction="/loans/new" formmethod="get" data-need="free">Verleihen</button>
+    <button class="btn" formaction="/loans/return" formmethod="get" data-need="away">Zurücknehmen</button>
+    <button class="btn btn-quiet" type="button" data-clear>Liste leeren</button></div>
+  <div class="bulk-item gap"><label for="target">Umräumen nach</label>{{ ui.path_input('target', 'location', '', paths, 'Ort scannen oder wählen') }}
+    <button class="btn" name="action" value="move">Umräumen</button></div>
+</form>
+</div>
+<script src="/static/vendor/jsqr.js?v={{ asset_version }}" defer></script>
+<script src="/static/scan.js?v={{ asset_version }}" defer></script>
+{% endblock %}

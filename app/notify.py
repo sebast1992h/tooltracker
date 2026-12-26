@@ -6,7 +6,7 @@ from typing import Optional
 import httpx
 
 from . import config
-from .db import get_settings
+from .db import get_db, get_settings
 
 log = logging.getLogger("tooltracker")
 
@@ -50,9 +50,20 @@ async def send_webhook(event: str, loan: dict) -> tuple[bool, str]:
     return False, f"Webhook antwortet mit HTTP {resp.status_code}."
 
 
+def recipients(entry: dict) -> list[str]:
+    """Wer den Eintrag angelegt hat, bekommt die Nachricht. Sonst alle, die erreichbar sind."""
+    with get_db() as conn:
+        linked = {r["id"]: r["telegram_chat_id"] for r in conn.execute(
+            "SELECT id, telegram_chat_id FROM users WHERE telegram_chat_id IS NOT NULL AND disabled_at IS NULL")}
+    shared = get_settings()["telegram_chat_id"]
+    if entry.get("created_by") in linked:
+        return [linked[entry["created_by"]]]
+    return [shared] if shared else list(linked.values())
+
+
 def loan_buttons(loan_id: int) -> list:
     return [[
         {"text": "✅ Zurückgegeben", "callback_data": f"return:{loan_id}"},
         {"text": "⏳ +7 Tage", "callback_data": f"extend:{loan_id}:7"},
         {"text": "⏳ +14 Tage", "callback_data": f"extend:{loan_id}:14"},
-    ]]
+    ], [{"text": "➡️ Weitergeben", "callback_data": f"p:{loan_id}"}]]

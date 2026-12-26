@@ -8,6 +8,9 @@
 {%- elif name == 'plus' %}<path d="M12 5v14M5 12h14"/>
 {%- elif name == 'tool' %}<path d="M14 6a5 5 0 0 1 6-1l-3 3 1 2 2 1 3-3a5 5 0 0 1-7 6L8 22l-4-4 8-8a5 5 0 0 1 2-4z" transform="translate(-1 -1)"/>
 {%- elif name == 'place' %}<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"/>
+{%- elif name == 'scan' %}<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h3v3H8zM14 8h2M14 11h2M8 14v2M11 14h5v2h-5z"/>
+{%- elif name == 'box' %}<path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/>
+{%- elif name == 'set' %}<path d="M4 9h16v11H4zM9 9V5h6v4M4 14h16"/>
 {%- elif name == 'close' %}<path d="M6 6l12 12M18 6 6 18"/>
 {%- elif name == 'back' %}<path d="M15 5l-7 7 7 7"/>
 {%- endif %}</svg>
@@ -39,16 +42,30 @@
 {%- endmacro %}
 
 {% macro loan_actions(loan) -%}
+{% set edit = '/loans/%d/edit?next=%s'|format(loan.id, path|urlencode) %}
 <div class="actions">
   {% if loan.state == 'planned' %}
+    <a class="btn btn-quiet" href="{{ edit }}">Ändern</a>
     {{ post('/loans/%d/cancel'|format(loan.id), 'Stornieren', 'btn btn-quiet') }}
   {% else %}
     {% if loan.accessory_list %}<a class="btn" href="/loans/{{ loan.id }}/return?next={{ path|urlencode }}">Zurück</a>
     {% else %}{{ post('/loans/%d/return'|format(loan.id), 'Zurück', 'btn') }}{% endif %}
-    {{ post('/loans/%d/extend'|format(loan.id), '+7 Tage', 'btn btn-quiet', hidden={'days': 7}) }}
+    {# Was am wahrscheinlichsten gebraucht wird, steht direkt da, der Rest unter „Mehr“ #}
+    {% if loan.state == 'overdue' %}<a class="btn btn-quiet" href="/loans/{{ loan.id }}/ask?next={{ path|urlencode }}">Nachfragen</a>
+    {% else %}{{ post('/loans/%d/extend'|format(loan.id), '+7 Tage', 'btn btn-quiet', hidden={'days': 7}) }}{% endif %}
+    <details class="menu"><summary class="btn btn-quiet" aria-label="Mehr zu {{ loan.tool_name }}">Mehr</summary><div>
+      <a href="/loans/{{ loan.id }}/pass?next={{ path|urlencode }}">Weitergeben</a>
+      {% if loan.state == 'overdue' %}{{ post('/loans/%d/extend'|format(loan.id), '7 Tage verlängern', '', hidden={'days': 7}) }}
+      {% else %}<a href="/loans/{{ loan.id }}/ask?next={{ path|urlencode }}">Nachfragen</a>{% endif %}
+      <a href="{{ edit }}">Ändern</a>
+    </div></details>
   {% endif %}
-  {% if loan.state != 'planned' %}<a class="btn btn-quiet" href="/loans/{{ loan.id }}/ask?next={{ path|urlencode }}">Nachfragen</a>{% endif %}
 </div>
+{%- endmacro %}
+
+{# Unterseiten des Bestands #}
+{% macro subnav(active) -%}
+<nav class="subnav" aria-label="Bestand">{% for href, label in [('/tools', 'Werkzeuge'), ('/sets', 'Sets'), ('/supplies', 'Material'), ('/locations', 'Lagerorte')] %}<a href="{{ href }}"{% if href == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {%- endmacro %}
 
 {% macro loan_card(loan, show='both') -%}
@@ -64,7 +81,6 @@
         {%- else %}{{ loan.start_date|seit }}{% endif -%}
       </p>
     </div>
-    <a class="edit" href="/loans/{{ loan.id }}/edit?next={{ path|urlencode }}" aria-label="Verleih von {{ loan.tool_name }} ändern">Ändern</a>
   </div>
   {% if loan.state == 'planned' %}<p class="status status-planned">{{ loan.status_label }}</p>
   {% else %}{{ rule(loan) }}
@@ -72,6 +88,7 @@
   {% if loan.notes %}<p class="note">{{ loan.notes }}</p>{% endif %}
   {% if loan.accessory_list %}<p class="muted">Dabei: {{ loan.accessory_list|join(', ') }}</p>{% endif %}
   {% if loan.together %}<p>Zusammen mit {{ loan.together|join(', ') }}. <a href="/loans/{{ loan.id }}/return?together=1&amp;next={{ path|urlencode }}">Alles zurücknehmen</a></p>{% endif %}
+  {% if loan.queue %}<p>Wartet darauf: {{ loan.queue|join(', ') }}</p>{% endif %}
   {{ loan_actions(loan) }}
 </li>
 {%- endmacro %}
@@ -82,11 +99,12 @@
   {{ thumb(t.photo_filename, t.away) }}
   <div class="grow">
     <h3><a class="cover" href="/tools/{{ t.id }}">{{ t.name }}</a></h3>
-    {% if t.away %}<p class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</p>
+    {% if t.defect %}<p class="status status-overdue">Defekt{% if t.away %}, bei {{ t.loan.contact_name }}{% endif %}</p>
+    {% elif t.away %}<p class="status status-{{ t.loan.state }}">Bei {{ t.loan.contact_name }}, {{ t.loan.start_date|seit }}</p>
     {% else %}<p class="muted">{{ t.path or t.category or 'Ohne Lagerort' }}</p>
     {% if t.loan %}<p class="status status-planned">{{ t.loan.status_label }}</p>{% endif %}{% endif %}
   </div>
-  {% if action and not t.away and not t.archived_at %}<a class="btn btn-quiet above" href="/loans/new?tool={{ t.id }}&amp;next={{ path|urlencode }}" aria-label="{{ t.name }} verleihen">Verleihen</a>{% endif %}
+  {% if action and t.usable %}<a class="btn btn-quiet above" href="/loans/new?tool={{ t.id }}&amp;next={{ path|urlencode }}" aria-label="{{ t.name }} verleihen">Verleihen</a>{% endif %}
 </li>
 {%- endmacro %}
 
@@ -120,7 +138,7 @@
       {%- if l.notes %}<span class="muted"> ({{ l.notes }})</span>{% endif %}
       {%- if l.missing %}<br><span class="status-overdue">Es fehlte: {{ l.missing.splitlines()|join(', ') }}</span>{% endif %}</span>
     <a class="muted" href="/loans/{{ l.id }}">{% if l.state == 'canceled' %}{{ l.start_date|datum }}, storniert
-      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}{% if l.created_by_name %}, von {{ l.created_by_name }}{% endif %}</a>
+      {%- else %}{{ l.start_date|datum }} bis {{ l.returned_at|datum }}{% endif %}{% if l.created_by_name %}, von {{ l.created_by_name }}{% endif %}{% if l.passed_to %}, weitergegeben{% endif %}</a>
   </li>
   {% endfor %}
 </ul>

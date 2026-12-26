@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}{{ item.name }} – ToolTracker{% endblock %}
+{% block content %}
+<div class="narrow">
+<p class="muted"><a href="/supplies">Material</a></p>
+{% if item.photo_filename %}<div class="detail-photo"><img src="/uploads/{{ item.photo_filename }}" alt="Foto: {{ item.name }}"></div>{% endif %}
+<h1>{{ item.name }}</h1>
+<p class="amount{% if item.low %} status-overdue{% endif %}">{{ item.amount }}</p>
+{% if item.low %}<p class="status-overdue">{{ 'Leer.' if item.empty else 'Wird knapp.' }} Steht auf der Einkaufsliste.</p>{% endif %}
+<form method="post" action="/supplies/{{ item.id }}/change" class="form">
+  <div class="field"><label for="amount">Menge</label><input id="amount" name="amount" inputmode="decimal" value="1" required></div>
+  <div class="actions"><button class="btn btn-big" type="submit" name="direction" value="take">Entnommen</button><button class="btn btn-big btn-quiet" type="submit" name="direction" value="add">Aufgefüllt</button></div>
+</form>
+<dl class="facts">
+  <div><dt>Lagerort</dt><dd>{% if item.path %}<a href="/locations/{{ item.location_id }}">{{ item.path }}</a>{% else %}Nicht angegeben{% endif %}</dd></div>
+  <div><dt>Warnen ab</dt><dd>{{ item.minimum|menge if item.minimum is not none else 'Keine Warnung' }}</dd></div>
+  {% if item.notes %}<div><dt>Notiz</dt><dd class="pre">{{ item.notes }}</dd></div>{% endif %}
+</dl>
+<div class="actions"><a class="btn btn-quiet" href="/supplies/{{ item.id }}/edit">Bearbeiten</a><a class="btn btn-quiet" href="/labels?supply={{ item.id }}">QR-Etikett</a></div>
+</div>
+{% endblock %}

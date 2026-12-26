@@ -143,3 +143,7 @@ $$("[data-enter]").forEach((input) => {
     if ((e.inputType === "insertReplacementText" || !e.inputType) && input.value) add.click();
   });
 });
+
+// Aufklappmenüs schließen, wenn man woanders tippt
+document.addEventListener("click", (e) => $$("details.menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") $$("details.menu[open]").forEach((m) => { m.open = false; }); });

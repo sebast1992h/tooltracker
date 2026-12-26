@@ -148,7 +148,12 @@ def test_every_form_target_exists(client, add_tool, lend):
     loan = lend(tool)
     lend(tool, "Anna", start=30, due=35)
     borrow(client)
-    urls = ["/", "/tools", "/tools?view=table", f"/tools/{tool}", f"/tools/{tool}/edit", "/contacts", "/contacts/1",
+    client.post("/tools/bulk", data={"ids": [tool], "action": "set", "set_name": "Streichen"})
+    client.post("/supplies", data={"name": "Dübel", "quantity": "5", "minimum": "10", "location": "Garage"})
+    client.post(f"/tools/{tool}/wait", data={"contact_name": "Jens"})
+    client.post(f"/tools/{tool}/defect", data={"note": "Kabel"})
+    urls = ["/sets", "/sets/1", "/supplies", "/supplies/1", "/supplies/1/edit", "/scan", f"/loans/{loan}/pass",
+            f"/loans/return?ids={tool}", "/search?q=streichen", "/search?q=dubel", "/", "/tools", "/tools?view=table", f"/tools/{tool}", f"/tools/{tool}/edit", "/contacts", "/contacts/1",
             "/locations", "/locations/1", f"/loans/{loan}", f"/loans/{loan}/edit", f"/loans/{loan}/return",
             "/loans/new", "/calendar", "/settings", "/account", "/people", "/import", "/borrowed/1/edit"]
     for url in urls:
@@ -157,7 +162,7 @@ def test_every_form_target_exists(client, add_tool, lend):
                  for f in re.findall(r"<form[^>]+>", text)]
         found += [("GET", href) for href in re.findall(r'<a[^>]+href="(/[^"]*)"', text)]
         for method, target in found:
-            path = target.split("?")[0].replace("&amp;", "&")
+            path = re.split(r"[?#]", target)[0]
             scope = {"type": "http", "path": path, "method": method, "root_path": "", "headers": []}
             assert any(r.matches(scope)[0] == Match.FULL for r in app.routes), (url, method, target)
 

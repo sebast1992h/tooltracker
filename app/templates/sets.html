@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Sets – ToolTracker{% endblock %}
+{% block content %}
+<h1>Sets</h1>
+{{ ui.subnav('/sets') }}
+{% if sets %}<ul class="rows">{% for s in sets %}<li><a class="cover grow" href="/sets/{{ s.id }}">{{ s.name }}<br><span class="muted">{{ s.tools|map(attribute='name')|join(', ')|truncate(90) or 'Noch leer' }}</span></a>
+<span class="{{ 'muted' if s.blocked else 'status' }}">{{ s.ready|length }} von {{ s.tools|length }} da</span></li>{% endfor %}</ul>
+{% else %}<div class="empty"><p>Ein Set fasst Werkzeuge zusammen, die du meistens gemeinsam brauchst, zum Beispiel „Streichen“ oder „Reifenwechsel“. Dann verleihst du alles auf einmal.</p></div>{% endif %}
+<h2>Neues Set</h2>
+<form method="post" action="/sets" class="form narrow-left"><div class="field"><label for="name">Name</label><input id="name" name="name" required maxlength="80" autocomplete="off" placeholder="z. B. Streichen"></div>
+<button class="btn" type="submit">Anlegen</button></form>
+{% endblock %}

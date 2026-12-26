@@ -173,7 +173,53 @@ def _m4_more(conn: sqlite3.Connection) -> None:
         conn.execute(statement)
 
 
-MIGRATIONS = [_m1_history, _m2_locations, _m3_people, _m4_more]
+def _m5_workshop(conn: sqlite3.Connection) -> None:
+    """Defekte, Sets, Weitergabe, Verbrauchsmaterial, Warteliste und Kalender-Abo."""
+    for statement in (
+        """CREATE TABLE defects (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+            note TEXT NOT NULL DEFAULT '',
+            photo_filename TEXT NOT NULL DEFAULT '',
+            reported_at TEXT NOT NULL,
+            reported_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+            fixed_at TEXT DEFAULT NULL,
+            fixed_note TEXT NOT NULL DEFAULT ''
+        )""",
+        "CREATE UNIQUE INDEX idx_defects_open ON defects(tool_id) WHERE fixed_at IS NULL",
+        "CREATE TABLE toolsets (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')",
+        """CREATE TABLE toolset_tools (
+            toolset_id INTEGER NOT NULL REFERENCES toolsets(id) ON DELETE CASCADE,
+            tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+            PRIMARY KEY (toolset_id, tool_id)
+        )""",
+        """CREATE TABLE supplies (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            quantity REAL NOT NULL DEFAULT 0,
+            unit TEXT NOT NULL DEFAULT '',
+            minimum REAL DEFAULT NULL,
+            location_id INTEGER DEFAULT NULL REFERENCES locations(id),
+            notes TEXT NOT NULL DEFAULT '',
+            photo_filename TEXT NOT NULL DEFAULT '',
+            warned INTEGER NOT NULL DEFAULT 0
+        )""",
+        """CREATE TABLE waitlist (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tool_id INTEGER NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+            contact_id INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            created_by INTEGER DEFAULT NULL REFERENCES users(id) ON DELETE SET NULL,
+            done_at TEXT DEFAULT NULL
+        )""",
+        "ALTER TABLE loans ADD COLUMN passed_to INTEGER DEFAULT NULL",  # Folge-Verleih nach dem Weitergeben
+        "ALTER TABLE users ADD COLUMN calendar_hash TEXT NOT NULL DEFAULT ''",
+    ):
+        conn.execute(statement)
+
+
+MIGRATIONS = [_m1_history, _m2_locations, _m3_people, _m4_more, _m5_workshop]
 
 
 def connect() -> sqlite3.Connection:
